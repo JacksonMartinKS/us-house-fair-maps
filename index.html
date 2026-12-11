@@ -286,6 +286,7 @@ h2 { font-family: var(--f-display); font-weight: 700; font-size: 26px; margin: 0
 .prog button { display: flex; justify-content: space-between; align-items: center; gap: 6px; font: 600 14px var(--f-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; cursor: pointer; text-align: left; }
 .prog button span { font-family: var(--f-mono); font-size: 12.5px; color: var(--muted); font-weight: 500; }
 .prog button.proposed { border-color: var(--plum); background: var(--plum-soft); }
+.seg button:disabled { opacity: .4; cursor: not-allowed; }
 .prog button.at-large { border-style: dashed; border-color: var(--state-line); }
 .prog button:hover { border-color: var(--plum); }
 .keys { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--muted); }
@@ -329,6 +330,11 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
 <div class="wrap">
 
   <div class="ctl-row">
+    <div class="grp"><span class="k">Maps</span>
+      <div class="seg" role="group" aria-label="Which maps">
+        <button type="button" id="m-fair" aria-pressed="true" title="The proposed fair maps, with implied results">Fair</button>
+        <button type="button" id="m-real" aria-pressed="false" title="The real maps each election was held under, with actual results">Real</button>
+      </div></div>
     <div class="grp"><span class="k">View</span>
       <div class="seg" role="group" aria-label="Map type">
         <button type="button" id="v-map" aria-pressed="true">Map</button>
@@ -351,7 +357,7 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
         <button type="button" data-ds="s2024" aria-pressed="false" title="How each district moved from 2020 to 2024">’20→’24</button>
         <button type="button" data-ds="s1624" aria-pressed="false" title="How each district moved from 2016 to 2024">’16→’24</button>
       </div></div>
-    <div class="grp"><span class="k">House, implied</span>
+    <div class="grp"><span class="k" id="k-house">House, implied</span>
       <div class="seg" role="group" aria-label="Implied US House results">
         <button type="button" data-ds="h2016" aria-pressed="false">2016</button>
         <button type="button" data-ds="h2018" aria-pressed="false">2018</button>
@@ -430,12 +436,13 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
     <div class="method">
       <p><b>Margins</b> are the Republican share minus the Democratic share of all votes cast. R+8 means the Republican won by 8 points; the map shades from D+30 to R+30 and saturates past that.</p>
       <p><b>Implied House results.</b> Redrawn districts never held a House election, so each one starts from its own presidential margin and adds a swing: how far House candidates ran ahead of or behind the top of the ticket. Part of that swing follows the incumbent most likely to run in each redrawn seat, so a strong or weak candidate’s showing carries over with them, and the rest is the average across every real district its voters came from. Each real district is paired with the one redrawn seat that keeps the most of its voters; seats left without a clear pair are treated as open. The two halves count equally. Each year is measured against the most recent presidential race (2016, 2020 or 2024), and races with no Democrat-vs-Republican matchup borrow the state’s average gap.</p>
+      <p><b>Real maps.</b> The Fair / Real toggle swaps the proposed districts for the lines each election was actually held under: the 2012-cycle maps (with the court-ordered redraws in Florida, Virginia, Pennsylvania and North Carolina) for 2016–2020, the post-2020 maps for 2022 and 2024 (with the 2024 redraws in Alabama, Georgia, Louisiana, New York and North Carolina), and the 2025–26 mid-decade maps where states redrew for 2026. House results are the actual results. Each presidential result is shown on the lines of the House races held that year, using the published district-level numbers (Daily Kos Elections, or a DRA export of the official map). The 2020-to-2024 swing uses the 2020 vote on the 2022 lines, so it only shows where a state kept those lines for 2024; the 2016-to-2024 swing isn’t available because no state kept one set of lines across that stretch.</p>
       <p><b>Matching voters between old and new lines</b> uses counties (state House districts in Kansas), rescaled to match each district’s exact presidential totals, so it’s approximate in big metros and in New England.</p>
       <p id="as-of"></p>
     </div>
   </section>
 
-  <footer>Maps and site by Jackson Martin · District data via Dave’s Redistricting App · House results: FiveThirtyEight election-results archive (2016–24); unofficial 2026 returns from KWCH, Poliwave, The Green Papers, Decision Desk HQ, Wikipedia, Ballotpedia and the New York Times · State outlines: US Census via us-atlas</footer>
+  <footer>Maps and site by Jackson Martin · District data via Dave’s Redistricting App · House results: FiveThirtyEight election-results archive (2016–24); unofficial 2026 returns from KWCH, Poliwave, The Green Papers, Decision Desk HQ, Wikipedia, Ballotpedia and the New York Times · State outlines: US Census Bureau 1:500k cartographic boundaries</footer>
 </div>
 <div id="tip" hidden></div>
 
@@ -531,18 +538,92 @@ const ST = {};                  // state abbr -> state file
 const DIST = {};                // district id -> district (with .st)
 let ORDER = [];                 // district ids in display order
 const HEXD = {};                // hex cell index -> district
-let ui = { view: "map", ds: "p2024", sel: null, selState: null, tab: "results", shade: "margin" };
+let ui = { view: "map", ds: "p2024", sel: null, selState: null, tab: "results", shade: "margin", plan: "fair" };
 try { if (localStorage.getItem("hfm-shade") === "flip") ui.shade = "flip"; } catch (e) {}
 // win/flip coloring: each result is compared with the election before it on the same proposed lines
+// (on the real maps, with the seat that had the same number, even where the state redrew)
 const PREV = { p2020: "p2016", p2024: "p2020", h2018: "h2016", h2020: "h2018", h2022: "h2020", h2024: "h2022", h2026: "h2024", env: "h2024" };
+function prevOf(d, ds) {   // the seat to compare with: the same district, or on the real maps the same-numbered seat on the earlier lines
+  const P = PREV[ds];
+  if (!P) return null;
+  if (!isReal() || !valueOf(d, P).pending) return d;
+  const f = REAL[d.st], y = linesYear(P), s = f && f.sets.find(s => s.years.includes(y));
+  if (!s) return null;
+  return s.districts.find(x => x.id === d.id) || (d.n === 1 ? s.districts.find(x => !x.n) : null) || null;   // MT-1 follows MT-AL
+}
 function flipOf(d, ds) {
   const v = valueOf(d, ds);
   if (v.pending) return null;
-  const p = PREV[ds] ? valueOf(d, PREV[ds]) : null;
+  const pd = prevOf(d, ds), p = pd ? valueOf(pd, PREV[ds]) : null;
   const from = p && !p.pending ? p.winner : null;
-  return { w: v.winner, from, flip: !!from && from !== v.winner };
+  return { w: v.winner, from, flip: !!from && from !== v.winner, redrawn: !!pd && pd !== d };
 }
 const flipColors = () => ({ D: marginColor(-0.2), Dx: marginColor(-1, true), R: marginColor(0.2), Rx: marginColor(1, true) });
+
+// ---- fair (proposed) maps vs. the real maps each election was held under (data/actual, tools/build_actual.py)
+const FAIR = { list: [] };     // the proposed districts, kept while the real ones are on screen
+const REAL = {};               // state abbr -> data/actual file: { sets: [{ years, districts }] }
+let curKey = "fair", wantPlan = "fair";
+try { if (localStorage.getItem("hfm-plan") === "real") wantPlan = "real"; } catch (e) {}
+const isReal = () => ui.plan === "real";
+const linesYear = ds => { const D = DATASETS[ds]; return D.kind === "swing" ? D.to : D.year; };   // whose real lines a view is drawn on
+const yrs = s => s.years.length > 1 ? `${s.years[0]}–${s.years[s.years.length - 1]}` : `${s.years[0]}`;
+const dsLabel = ds => { const D = DATASETS[ds]; return isReal() && D.kind === "house" && D.hypo == null ? D.label.replace("Implied ", "") : D.label; };
+async function loadReal() {
+  if (Object.keys(REAL).length) return true;
+  const files = await Promise.all(Object.keys(NAT.states).map(ab => getJSON(`data/actual/${ab}.json`).catch(() => null)));
+  for (const f of files) if (f) { REAL[f.state] = f; for (const s of f.sets) for (const d of s.districts) { d.st = f.state; d._set = s; } }
+  return Object.keys(REAL).length > 0;
+}
+function useDistricts(list) {
+  for (const k of Object.keys(DIST)) delete DIST[k];
+  for (const k of Object.keys(HEXD)) delete HEXD[k];
+  for (const d of list) { delete d._bb; DIST[d.id] = d; [].concat(d.hex ?? []).forEach(i => { HEXD[i] = d; }); }
+  ORDER = list.map(d => d.id).sort((a, b) => ST[DIST[a].st].name.localeCompare(ST[DIST[b].st].name) || DIST[a].n - DIST[b].n);
+}
+function applyPlan() {   // put the right districts on screen; true if the map was redrawn
+  let key = "fair", list = FAIR.list;
+  if (isReal()) {
+    const y = linesYear(ui.ds), sets = Object.values(REAL).map(f => f.sets.find(s => s.years.includes(y)) || f.sets[f.sets.length - 1]);
+    key = sets.map(s => s.districts[0].st + s.years[0]).join();
+    list = sets.flatMap(s => s.districts);
+  }
+  if (key === curKey) return false;
+  curKey = key;
+  useDistricts(list);
+  buildPick();
+  if (ui.sel && !DIST[ui.sel]) { ui.sel = null; try { history.replaceState(null, "", location.pathname + location.search); } catch (e) {} }
+  $("pick").value = ui.sel || "";
+  if (zoomG) {   // redraw, keeping the zoom where it was
+    const t = d3.zoomTransform(svg.node());
+    ui.view === "map" ? drawGeo() : drawHex();
+    svg.call(zoom.transform, t);
+  }
+  return true;
+}
+async function setPlan(p) {
+  if (p === "real" && !Object.keys(REAL).length) {
+    const b = $("m-real"); b.disabled = true; b.textContent = "Loading…";
+    let ok = false; try { ok = await loadReal(); } catch (e) {}
+    b.disabled = false; b.textContent = "Real";
+    if (!ok) { $("legend").insertAdjacentHTML("beforeend", `<p class="note warn">The real-map data didn’t load. Try again in a moment.</p>`); return; }
+  }
+  ui.plan = p;
+  try { localStorage.setItem("hfm-plan", p); } catch (e) {}
+  $("m-fair").setAttribute("aria-pressed", p === "fair"); $("m-real").setAttribute("aria-pressed", p === "real");
+  $("k-house").textContent = p === "real" ? "House, actual" : "House, implied";
+  const b16 = document.querySelector('[data-ds="s1624"]');
+  b16.disabled = p === "real";
+  b16.title = p === "real" ? "Not available on the real maps: no state kept the same lines from 2016 to 2024" : "How each district moved from 2016 to 2024";
+  if (p === "real" && ui.ds === "s1624") { setDS("s2024"); return; }
+  const redrawn = applyPlan();
+  renderHeader(); renderLegend(); if (!redrawn) paint(); renderCard();
+}
+function buildPick() {
+  const groups = d3.group(ORDER.map(id => DIST[id]), d => d.st);
+  $("pick").innerHTML = `<option value="">Choose a district…</option>` + [...groups].map(([ab, ds]) =>
+    `<optgroup label="${esc(ST[ab].name)}">${ds.map(d => `<option value="${d.id}">${d.id}${d.path ? ` · ${ordinal(d.n)} district` : " · at-large"}</option>`).join("")}</optgroup>`).join("");
+}
 
 // value of a district for a dataset -> { m, unc, pending, winner }
 const SWING_K = 2;   // swing colors run twice as hot as margin colors: a 15-point swing gets the 30-point shade
@@ -563,7 +644,11 @@ function valueOf(d, ds) {
   const h = d.house && d.house[D.year];
   if (!h) return { pending: true };
   if (D.hypo != null) {
-    if (h.m == null) return { pending: true };
+    if (h.m == null) {
+      if (h.em == null) return { pending: true };
+      const m = h.em + D.shift;   // estimate: presidential margin here plus the state's House-vs-president gap
+      return { m, winner: m < 0 ? "D" : "R", hypo: true, est: true };
+    }
     const m = h.m + D.shift;
     return { m, winner: m < 0 ? "D" : "R", hypo: true, opp: h.dp && h.dp !== "D" ? h.dp : null, oppName: h.dc };
   }
@@ -791,7 +876,7 @@ function drawHex() {
   for (const [id, arr] of byD) {
     const d = DIST[id], mx = d3.mean(arr, o => o.c[0]), my = d3.mean(arr, o => o.c[1]);
     const best = arr.reduce((a, o) => (Math.hypot(o.c[0] - mx, o.c[1] - my) < Math.hypot(a.c[0] - mx, a.c[1] - my) ? o : a));
-    if (NAT.states[d.st].seats > 1) lab.append("text").attr("class", "dlab hexnum").attr("data-id", id).attr("x", best.c[0]).attr("y", best.c[1])
+    if (NAT.states[d.st].seats > 1 && d.n) lab.append("text").attr("class", "dlab hexnum").attr("data-id", id).attr("x", best.c[0]).attr("y", best.c[1])
       .attr("text-anchor", "middle").attr("dominant-baseline", "central").attr("font-size", R * 1.75).text(d.n);
   }
   // state abbreviations just outside each state: try spots next to its edge cells, keep the free one
@@ -911,9 +996,9 @@ function distTip(ev, d) {
   else if (v.swing) sub = `${D.from} ${fmtM(v.from)} → ${D.to} ${fmtM(v.to)}`;
   else if (D.kind === "pres") { const p = d.pres[D.year]; sub = `${PRES_CANDS[D.year][0]} ${pct(p[0] / p[2])} · ${PRES_CANDS[D.year][1]} ${pct(p[1] / p[2])}`; }
   else if (v.opp) sub = `Actual result · vs. ${PARTY_NAME[v.opp]} ${esc(v.oppName)}`;
-  else if (D.hypo != null) sub = `2026 implied ${fmtM(d.house[2026].m)} · shifted ${fmtM(D.shift)}`;
-  else sub = d.house[D.year].actual ? "Actual result" : `Pres. baseline ${fmtM(d.house[D.year].base)} · swing ${fmtM(d.house[D.year].adj)}`;
-  tip.innerHTML = `<div class="h">${esc(d.id)}<span class="${cls(v.m)}">${v.pending ? "—" : v.unc ? "Unc." : fmtM(v.m)}</span></div><div class="m">${esc(ST[d.st].name)} · ${esc(D.label.replace(" (unofficial returns)", ""))}</div><div class="m">${sub}</div>`;
+  else if (D.hypo != null) sub = v.est ? `No D-vs-R race in 2026 · estimate ${fmtM(d.house[2026].em)} · shifted ${fmtM(D.shift)}` : `2026 ${isReal() ? "actual" : "implied"} ${fmtM(d.house[2026].m)} · shifted ${fmtM(D.shift)}`;
+  else { const h = d.house[D.year]; sub = h.actual ? (isReal() && h.dc && h.rc ? `${esc(h.dc)} vs. ${esc(h.rc)}` : "Actual result") : `Pres. baseline ${fmtM(h.base)} · swing ${fmtM(h.adj)}`; }
+  tip.innerHTML = `<div class="h">${esc(d.id)}<span class="${cls(v.m)}">${v.pending ? "—" : v.unc ? "Unc." : fmtM(v.m)}</span></div><div class="m">${esc(ST[d.st].name)} · ${esc(dsLabel(ui.ds).replace(" (unofficial returns)", ""))}</div><div class="m">${sub}</div>`;
   tip.hidden = false; placeTip(ev);
 }
 function stateTip(ev, ab) {
@@ -929,7 +1014,8 @@ function hideTip() { tip.hidden = true; }
 // =====================================================================
 function renderHeader() {
   const D = DATASETS[ui.ds];
-  $("ds-title").textContent = D.label;
+  $("ds-title").textContent = dsLabel(ui.ds);
+  $("ds-label").textContent = isReal() ? `Real districts · ${linesYear(ui.ds)} lines${D.kind === "pres" ? `, the map used for that year’s House races` : ""}` : "Proposed districts";
   let dW = 0, rW = 0, pend = 0;
   for (const id of ORDER) { const v = valueOf(DIST[id], ui.ds); if (v.pending) pend++; else if (v.winner === "D") dW++; else rW++; }
   const none = TOTAL - dW - rW;
@@ -945,6 +1031,10 @@ function renderHeader() {
   $("seatbar-labels").innerHTML = sws ? `<span style="left:50%;transform:translateX(-50%)">Median district swung ${fmtM(sws[Math.floor(sws.length / 2)])}</span>` : `<span style="left:${MAJORITY / TOTAL * 100}%;transform:translateX(-50%)">218 for a majority</span>${none ? `<span class="nd" style="right:0">${none} ${pend ? "not drawn or pending" : "not drawn yet"}</span>` : ""}`;
 }
 function renderLegend() {
+  renderLegendMain();
+  if (isReal()) $("legend").insertAdjacentHTML("beforeend", `<p class="note" style="margin:6px 0 0">Real maps: each election is shown on the district lines it was actually held under, with its actual result. The lines change where states redrew: after the 2020 census, in court-ordered redraws, and in the 2025–26 mid-decade redraws.</p>`);
+}
+function renderLegendMain() {
   renderTopLegend();
   const stops = [];
   for (let i = 0; i <= 20; i++) { const m = -0.3 + i * 0.03; stops.push(`${marginColor(m)} ${i * 5}%`); }
@@ -954,7 +1044,7 @@ function renderLegend() {
     for (let i = 0; i <= 20; i++) { const m = -0.15 + i * 0.015; ss.push(`${marginColor(m * SWING_K)} ${i * 5}%`); }
     $("legend").innerHTML = `<div class="legend-row">
       <span class="it"><b class="D">Swung D 15+</b><span class="gbar" style="background:linear-gradient(90deg,${ss.join(",")})"></span><b class="R">Swung R 15+</b></span>
-      <span class="it">Change in the presidential margin from ${D.from} to ${D.to}, on these same proposed lines</span></div>`;
+      <span class="it">Change in the presidential margin from ${D.from} to ${D.to}, on these same ${isReal() ? "real lines (blank where the lines changed in between)" : "proposed lines"}</span></div>`;
     return;
   }
   if (ui.shade === "flip") {
@@ -966,7 +1056,7 @@ function renderLegend() {
       <span class="it"><b class="D">Dem.</b>${sw("D")}Win ${n.D}${sw("D", 1)}Flip ${n.Dx}</span>
       <span class="it"><b class="R">Rep.</b>${sw("R")}Win ${n.R}${sw("R", 1)}Flip ${n.Rx}</span>
       ${Object.keys(DIST).length < TOTAL ? `<span class="it"><span class="sw" style="background:var(--blank)"></span>Not drawn yet</span>` : ""}
-      <span class="it">${prev ? `Flip = a different party than ${vs}, on these same lines` : "No earlier result on these lines to compare with, so nothing shows as a flip"}</span></div>`;
+      <span class="it">${prev ? (isReal() ? `Flip = a different party than ${vs.replace("the implied", "the")} in the seat with the same number, including seats a state redrew` : `Flip = a different party than ${vs}, on these same lines`) : "No earlier result on these lines to compare with, so nothing shows as a flip"}</span></div>`;
     return;
   }
   $("legend").innerHTML = `<div class="legend-row">
@@ -974,7 +1064,8 @@ function renderLegend() {
     ${Object.keys(DIST).length < TOTAL ? `<span class="it"><span class="sw" style="background:var(--blank)"></span>Not drawn yet</span>` : ""}
     ${D.kind === "house" ? `${ORDER.some(id => valueOf(DIST[id], ui.ds).pending) ? `<span class="it"><span class="sw" style="background:repeating-linear-gradient(45deg,var(--blank) 0 3px,var(--state-line) 3px 4px)"></span>Result pending</span>` : ""}
     ${ORDER.some(id => valueOf(DIST[id], ui.ds).opp) ? `<span class="it"><span class="sw" style="background:var(--blank);border:2.5px solid var(--ind)"></span>Independent or Libertarian ran instead of a Democrat (counted on the D side)</span>` : ""}
-    ${ORDER.some(id => valueOf(DIST[id], ui.ds).unc) ? `<span class="it"><span class="sw" style="background:${marginColor(-1, true)}"></span><span class="sw" style="background:${marginColor(1, true)}"></span>No opponent</span>` : ""}` : ""}</div>`;
+    ${ORDER.some(id => valueOf(DIST[id], ui.ds).unc) ? `<span class="it"><span class="sw" style="background:${marginColor(-1, true)}"></span><span class="sw" style="background:${marginColor(1, true)}"></span>No opponent</span>` : ""}
+    ${(() => { const n = ORDER.filter(id => valueOf(DIST[id], ui.ds).est).length; return n ? `<span class="it">${n} seat${n === 1 ? "" : "s"} with no D-vs-R race in 2026 use an estimate (2024 presidential margin plus the state’s House-vs-president gap)</span>` : ""; })()}` : ""}</div>`;
 }
 function renderProgress() {
   const abs = Object.keys(NAT.states).sort((a, b) => NAT.states[a].name.localeCompare(NAT.states[b].name));
@@ -998,10 +1089,11 @@ function hypoBlock(d) {
   return `<div class="big-m"><span class="t">Hypothetical: ${H.nation}</span><span class="v ${cls(v.m)}">${fmtM(v.m)}</span></div>
     ${mbar(v.m)}
     <table class="mini"><tbody>
-      <tr><td>Implied 2026 margin (nation at about ${fmtM(H.base)})</td><td class="rt ${cls(h.m)}">${fmtM(h.m)}</td></tr>
+      <tr><td>${v.est ? "Estimated" : isReal() ? "Actual" : "Implied"} 2026 margin (nation at about ${fmtM(H.base)})</td><td class="rt ${cls(v.est ? h.em : h.m)}">${fmtM(v.est ? h.em : h.m)}</td></tr>
       <tr><td>Shift to ${H.nation}</td><td class="rt ${cls(H.shift)}">${fmtM(H.shift)}</td></tr>
       <tr><td><b>Hypothetical margin</b></td><td class="rt ${cls(v.m)}"><b>${fmtM(v.m)}</b></td></tr>
     </tbody></table>
+    ${v.est ? `<p class="note warn">The 2026 race here had no Democrat-vs-Republican contest, so the starting point is an estimate: the 2024 presidential margin in this district plus ${esc(ST[d.st].name)}’s average House-vs-president gap among its contested 2026 races.</p>` : ""}
     <p class="note">Every district keeps its 2026 pattern and moves ${Math.abs(H.shift * 100).toFixed(1)} points toward ${toward}, so the country sits at ${H.txt === "Even" ? "an even split" : H.txt} instead of the roughly ${fmtM(H.base)} it’s on track for in 2026.</p>`;
 }
 function swingBlock(d, D) {
@@ -1016,7 +1108,11 @@ function swingBlock(d, D) {
       <div class="ln"><span>${D.to}: ${PRES_CANDS[D.to][0]} vs. Trump</span><span class="${cls(b)}">${fmtM(b)}</span></div>
       <div class="ln tot"><span>Swing toward ${s < 0 ? "Democrats" : "Republicans"}</span><span class="${cls(s)}">${fmtM(s)}</span></div>
     </div>
-    <p class="note">Democratic vote share ${pp(dsh)} points (${pct(pa[0] / pa[2])} → ${pct(pb[0] / pb[2])}), Republican ${pp(rsh)} (${pct(pa[1] / pa[2])} → ${pct(pb[1] / pb[2])}). Same proposed lines in both years.</p>`;
+    <p class="note">Democratic vote share ${pp(dsh)} points (${pct(pa[0] / pa[2])} → ${pct(pb[0] / pb[2])}), Republican ${pp(rsh)} (${pct(pa[1] / pa[2])} → ${pct(pb[1] / pb[2])}). Same ${isReal() ? "real" : "proposed"} lines in both years.</p>`;
+}
+function realPresNote(d, y) {
+  const src = d.psrc && d.psrc[y], txt = { "DRA official map": "your DRA export of the official map", "Daily Kos Elections": "Daily Kos Elections" }[src] || (src === "estimated" ? "an estimate from county results" : src);
+  return `<p class="note">The ${y} presidential vote in this district as drawn for the ${yrs(d._set)} House races${txt ? `, from ${esc(txt)}` : ""}.</p>`;
 }
 function presBlock(d, y) {
   const p = d.pres[y];
@@ -1035,7 +1131,7 @@ function houseBlock(d, y) {
     return `<div class="big-m"><span class="t">${y} House · ${/^placeholder/i.test(h.status || "") ? "projected" : "actual"}</span><span class="v ${v.unc ? "" : cls(h.m)}">${h.m == null ? "Unc." : fmtM(h.m)}</span></div>
       ${h.m == null ? "" : `<div class="vbar"><span style="width:${dv / tv * 100}%;background:${v.opp ? "var(--ind)" : marginColor(-0.3)}"></span><span style="flex:1"></span><span style="width:${rv / tv * 100}%;background:${marginColor(0.2)}"></span></div>`}
       <div class="vrow"><span>${h.dc ? `<b class="${v.opp ? "I" : "D"}">${esc(h.dc)}${v.opp ? ` (${v.opp})` : ""}</b> ${pct(dv / tv)}` : `<span class="note">No Democrat</span>`}</span><span>${rv ? `${pct(rv / tv)} <b class="R">${esc(h.rc)}</b>` : `<span class="note">No Republican</span>`}</span></div>
-      <p class="note">${esc(h.status.charAt(0).toUpperCase() + h.status.slice(1))}. ${v.opp ? `With no Democrat in the final matchup, ${esc(h.dc)} is counted on the Democratic side. ` : ""}${esc(st.name)} has one at-large seat, so there is nothing to redraw.</p>`;
+      <p class="note">${esc(h.status.charAt(0).toUpperCase() + h.status.slice(1))}. ${v.opp ? `With no Democrat in the final matchup, ${esc(h.dc)} is counted on the Democratic side. ` : ""}${isReal() ? `Actual result on the lines used in ${y}.` : `${esc(st.name)} has one at-large seat, so there is nothing to redraw.`}</p>`;
   }
   const rows = h.parts.filter(pt => pt.w >= 0.005).map(pt => {
     const c = st.current[pt.o] && st.current[pt.o][y];
@@ -1072,7 +1168,7 @@ function electionsHTML(d) {
   const rows = [];
   for (const y of [2026, 2024, 2022, 2020, 2018, 2016]) {
     const h = d.house && d.house[y];
-    if (!h) { rows.push(`<tr><td>${y} House</td><td class="rt">—</td><td>Pending</td></tr>`); continue; }
+    if (!h) { if (!isReal()) rows.push(`<tr><td>${y} House</td><td class="rt">—</td><td>Pending</td></tr>`); continue; }
     const v = valueOf(d, "h" + y);
     rows.push(`<tr><td>${y} House <span class="cand">${h.actual ? "actual" : "implied"}${v.opp ? `, vs. ${PARTY_NAME[v.opp]}` : ""}</span></td><td class="rt ${v.unc ? "" : cls(h.m)}">${v.unc ? "Unc." : fmtM(h.m)}</td><td>${v.unc ? "" : mbar(h.m)}</td></tr>`);
   }
@@ -1081,26 +1177,28 @@ function electionsHTML(d) {
     const m = (p[1] - p[0]) / p[2];
     rows.push(`<tr><td>${y} President <div class="cand">${PRES_CANDS[y][0]} ${pct(p[0] / p[2])} · ${PRES_CANDS[y][1]} ${pct(p[1] / p[2])}</div></td><td class="rt ${cls(m)}">${fmtM(m)}</td><td>${mbar(m)}</td></tr>`);
   }
-  return `<table class="mini"><thead><tr><th>Race</th><th class="rt">Margin</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  return `${isReal() ? `<p class="note">Races held on these lines (${yrs(d._set)}).</p>` : ""}<table class="mini"><thead><tr><th>Race</th><th class="rt">Margin</th><th></th></tr></thead><tbody>${rows.join("")}</tbody></table>`;
 }
 function renderCard() {
   const card = $("card");
   if (!ui.sel) { renderStateCard(ui.selState); return; }
   const d = DIST[ui.sel], st = ST[d.st], D = DATASETS[ui.ds], v = valueOf(d, ui.ds);
-  const title = d.path ? `${esc(st.name)} · proposed ${ordinal(d.n)} district` : `${esc(st.name)} · at-large district`;
+  if (isReal() && ui.tab === "demo") ui.tab = "results";
+  const title = isReal() ? `${esc(st.name)} · ${d.path ? `${ordinal(d.n)} district` : "at-large district"} · lines used ${yrs(d._set)}`
+    : d.path ? `${esc(st.name)} · proposed ${ordinal(d.n)} district` : `${esc(st.name)} · at-large district`;
   const chip = v.pending ? `<span class="chip">No result yet</span>`
-    : `<span class="chip"><i style="background:${v.swing ? marginColor(v.m * SWING_K) : marginColor(v.m, v.unc)}"></i><span class="${v.unc ? "" : cls(v.m)}">${v.unc ? "Uncontested" : fmtM(v.m)}</span>${(() => { const f = ui.shade === "flip" && flipOf(d, ui.ds); return f && f.flip ? `<span style="color:var(--muted);font-weight:500">· flip from ${f.from}</span>` : ""; })()}</span>`;
+    : `<span class="chip"><i style="background:${v.swing ? marginColor(v.m * SWING_K) : marginColor(v.m, v.unc)}"></i><span class="${v.unc ? "" : cls(v.m)}">${v.unc ? "Uncontested" : fmtM(v.m)}</span>${(() => { const f = ui.shade === "flip" && flipOf(d, ui.ds); return f && f.flip ? `<span style="color:var(--muted);font-weight:500">· flip from ${f.from}${f.redrawn ? " (redrawn)" : ""}</span>` : ""; })()}</span>`;
   let body = "";
   if (st.pending && ui.tab !== "demo") {
     body = `<p class="note warn">${esc(st.name)}’s proposed lines are drawn, but its DRA district-data export isn’t loaded yet, so there are no results for these districts.</p>`;
   } else if (ui.tab === "results") {
-    body = D.kind === "swing" ? swingBlock(d, D) : D.hypo != null ? hypoBlock(d) : D.kind === "pres" ? presBlock(d, D.year) + `<p class="note">Switch to the House view above to see implied House results built from this ${D.year >= 2024 ? "result" : "baseline"}.</p>` : houseBlock(d, D.year);
+    body = D.kind === "swing" ? swingBlock(d, D) : D.hypo != null ? hypoBlock(d) : D.kind === "pres" ? presBlock(d, D.year) + (isReal() ? realPresNote(d, D.year) : `<p class="note">Switch to the House view above to see implied House results built from this ${D.year >= 2024 ? "result" : "baseline"}.</p>`) : houseBlock(d, D.year);
   } else if (ui.tab === "demo") body = demoHTML(d);
   else body = electionsHTML(d);
   card.innerHTML = `<div class="hd"><div><div class="did">${esc(d.id)}</div><div class="dsub">${title}</div></div>${chip}</div>
     <div class="tabs" role="tablist">
       <button type="button" role="tab" data-tab="results" aria-selected="${ui.tab === "results"}">${D.kind === "house" ? "House" : "President"}</button>
-      <button type="button" role="tab" data-tab="demo" aria-selected="${ui.tab === "demo"}">Demographics</button>
+      ${isReal() ? "" : `<button type="button" role="tab" data-tab="demo" aria-selected="${ui.tab === "demo"}">Demographics</button>`}
       <button type="button" role="tab" data-tab="past" aria-selected="${ui.tab === "past"}">Past elections</button>
     </div>
     <div style="display:flex;flex-direction:column;gap:12px" role="tabpanel">${body}</div>`;
@@ -1115,9 +1213,10 @@ function renderStateCard(ab) {
     return;
   }
   const s = NAT.states[ab], loaded = ST[ab];
-  const list = loaded ? loaded.districts.map(d => { const v = valueOf(d, ui.ds); return `<tr><td><a href="#${d.id}" data-pick="${d.id}">${esc(d.id)}</a></td><td class="rt ${v.unc ? "" : cls(v.m)}">${v.pending ? "—" : v.unc ? "Unc." : fmtM(v.m)}</td><td>${v.pending || v.unc ? "" : mbar(v.m)}</td></tr>`; }).join("") : "";
-  card.innerHTML = `<div class="hd"><div><div class="did">${esc(s.name)}</div><div class="dsub">${s.seats} seat${s.seats > 1 ? "s" : ""} · ${loaded ? (loaded.kind === "proposed" ? "proposed map drawn" : "at-large") : "not drawn yet"}</div></div></div>
-    ${loaded ? `<table class="mini"><thead><tr><th>District</th><th class="rt">${esc(DATASETS[ui.ds].label.split(" result")[0])}</th><th></th></tr></thead><tbody>${list}</tbody></table>`
+  const here = isReal() ? ORDER.filter(id => DIST[id].st === ab).map(id => DIST[id]) : loaded ? loaded.districts : [];
+  const list = loaded ? here.map(d => { const v = valueOf(d, ui.ds); return `<tr><td><a href="#${d.id}" data-pick="${d.id}">${esc(d.id)}</a></td><td class="rt ${v.unc ? "" : cls(v.m)}">${v.pending ? "—" : v.unc ? "Unc." : fmtM(v.m)}</td><td>${v.pending || v.unc ? "" : mbar(v.m)}</td></tr>`; }).join("") : "";
+  card.innerHTML = `<div class="hd"><div><div class="did">${esc(s.name)}</div><div class="dsub">${s.seats} seat${s.seats > 1 ? "s" : ""} · ${loaded ? (isReal() && here.length ? `real map · lines used ${yrs(here[0]._set)}` : loaded.kind === "proposed" ? "proposed map drawn" : "at-large") : "not drawn yet"}</div></div></div>
+    ${loaded ? `<table class="mini"><thead><tr><th>District</th><th class="rt">${esc(dsLabel(ui.ds).split(" result")[0])}</th><th></th></tr></thead><tbody>${list}</tbody></table>`
       : `<p class="note">${esc(s.name)}’s ${s.seats} districts haven’t been drawn yet. They’ll appear here once the state’s DRA export is added.</p>`}`;
 }
 
@@ -1162,7 +1261,8 @@ function setDS(ds) {
   ui.ds = ds;
   document.querySelectorAll("[data-ds]").forEach(b => b.setAttribute("aria-pressed", b.dataset.ds === ds));
   $("whatif").classList.toggle("on", ds === "env");
-  renderHeader(); renderLegend(); paint(); renderCard();
+  const redrawn = applyPlan();
+  renderHeader(); renderLegend(); if (!redrawn) paint(); renderCard();
 }
 const ICON_MOON = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg>';
 const ICON_SUN = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M4.9 19.1l1.8-1.8M17.3 6.7l1.8-1.8"/></svg>';
@@ -1180,6 +1280,8 @@ function toggleTheme() {
 }
 function wire() {
   renderThemeToggle(); $("theme-tog").onclick = toggleTheme;
+  $("m-fair").onclick = () => setPlan("fair");
+  $("m-real").onclick = () => setPlan("real");
   $("v-map").onclick = () => setView("map");
   $("v-hex").onclick = () => setView("hex");
   $("c-margin").onclick = () => setShade("margin");
@@ -1207,7 +1309,8 @@ function wire() {
   $("prog").addEventListener("click", e => {
     const b = e.target.closest("[data-st]"); if (!b) return;
     const ab = b.dataset.st;
-    if (ST[ab] && ST[ab].districts.length === 1) selectDistrict(ST[ab].districts[0].id, { zoomTo: true });
+    const ids = ORDER.filter(id => DIST[id].st === ab);
+    if (ids.length === 1) selectDistrict(ids[0], { zoomTo: true });
     else selectState(ab, true);
     $("mapcard").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   });
@@ -1402,9 +1505,8 @@ async function boot() {
   }
   ORDER = Object.values(DIST).sort((a, b) => ST[a.st].name.localeCompare(ST[b.st].name) || a.n - b.n).map(d => d.id);
   buildDemo();
-  const groups = d3.group(ORDER.map(id => DIST[id]), d => d.st);
-  $("pick").innerHTML = `<option value="">Choose a district…</option>` + [...groups].map(([ab, ds]) =>
-    `<optgroup label="${esc(ST[ab].name)}">${ds.map(d => `<option value="${d.id}">${d.id}${d.path ? ` · ${ordinal(d.n)} district` : " · at-large"}</option>`).join("")}</optgroup>`).join("");
+  FAIR.list = ORDER.map(id => DIST[id]);
+  buildPick();
   $("as-of").innerHTML = `<b>Data as of</b> November 19, 2026. 2026 House returns are unofficial and a few states are still counting. Louisiana uses party totals from its November 3 jungle primary until the December 12 runoffs, and Alaska uses its final ranked-choice round (Begich 51.35%, Hill 48.65%).`;
   wire();
   setupHypo(); renderHeader(); renderLegend(); renderProgress();
@@ -1413,6 +1515,7 @@ async function boot() {
   const h = decodeURIComponent(location.hash.slice(1));
   if (DIST[h]) selectDistrict(h, { zoomTo: false, fromHash: true });
   else renderCard();
+  if (wantPlan === "real") setPlan("real");
 }
 boot();
 </script>
