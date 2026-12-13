@@ -180,7 +180,7 @@ svg .hexd { fill: none; stroke: var(--panel); stroke-width: 1; vector-effect: no
 svg .hexb { fill: none; stroke: var(--state-line); stroke-width: 1.1; vector-effect: non-scaling-stroke; stroke-linecap: round; pointer-events: none; }
 svg text { font-family: var(--f-body); pointer-events: none; }
 svg .slab { font-weight: 700; fill: var(--muted); letter-spacing: .02em; }
-svg .dlab { font-weight: 600; }
+svg .dlab { font-weight: 800; fill: #fff; paint-order: stroke; stroke: #000; stroke-linejoin: round; pointer-events: none; }
 
 /* legend */
 .legend-row { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; font-size: 14.5px; }
@@ -881,7 +881,7 @@ function drawHex() {
     const d = DIST[id], mx = d3.mean(arr, o => o.c[0]), my = d3.mean(arr, o => o.c[1]);
     const best = arr.reduce((a, o) => (Math.hypot(o.c[0] - mx, o.c[1] - my) < Math.hypot(a.c[0] - mx, a.c[1] - my) ? o : a));
     if (NAT.states[d.st].seats > 1 && d.n) lab.append("text").attr("class", "dlab hexnum").attr("data-id", id).attr("x", best.c[0]).attr("y", best.c[1])
-      .attr("text-anchor", "middle").attr("dominant-baseline", "central").attr("font-size", R * 1.75).text(d.n);
+      .attr("text-anchor", "middle").attr("dominant-baseline", "central").attr("font-size", R * 1.75).attr("stroke-width", R * 1.75 * 0.17).text(d.n);
   }
   // state abbreviations just outside each state: try spots next to its edge cells, keep the free one
   // closest to the state's middle, and don't let labels overlap each other
@@ -943,19 +943,45 @@ function paint() {
     if (!d) return null;
     return inkFor(d);
   });
-  zoomG.selectAll(".dlab").attr("fill", function () { return inkFor(DIST[this.getAttribute("data-id")]); });
   onZoomLabels();
   markSelected();
+}
+const LABEL_PX = k => Math.min(13, 6.5 * Math.sqrt(k));   // on-screen label size: 6.5px at full zoom-out, 13px from 4x in
+function labelBoxFits(d, el, k) {   // is the whole label (with its outline) inside the district at zoom k?
+  const fs = LABEL_PX(k) / k, pad = fs * 0.12;
+  const w = d._lw * fs + 2 * pad, h = 0.74 * fs + 2 * pad, [cx, cy] = d.lp;
+  for (const fy of [-0.5, 0, 0.5]) for (let i = 0; i <= 6; i++) {
+    const pt = new DOMPoint(cx + (i / 6 - 0.5) * w, cy + fy * h);
+    if (!el.isPointInFill(pt)) return false;
+  }
+  return true;
+}
+function labelMinZoom(d, text) {   // smallest zoom at which the label fits; labels only shrink (in map units) as you zoom in
+  if (d._kmin !== undefined) return d._kmin;
+  const el = zoomG.select(`.dist[data-id="${d.id}"]`).node();
+  if (!el || !el.isPointInFill || !d.lp) return (d._kmin = Infinity);
+  const disp = text.getAttribute("display"), fsz = text.getAttribute("font-size");
+  text.removeAttribute("display"); text.setAttribute("font-size", 10);
+  d._lw = text.getComputedTextLength() / 10;
+  text.setAttribute("font-size", fsz); if (disp) text.setAttribute("display", disp);
+  if (!d._lw) return (d._kmin = Infinity);   // can't measure yet; try again next time
+  if (!labelBoxFits(d, el, 30)) return (d._kmin = Infinity);
+  if (labelBoxFits(d, el, 1)) return (d._kmin = 1);
+  let lo = 0, hi = Math.log(30);
+  for (let i = 0; i < 10; i++) { const mid = (lo + hi) / 2; if (labelBoxFits(d, el, Math.exp(mid))) hi = mid; else lo = mid; }
+  return (d._kmin = Math.exp(hi));
 }
 function onZoomLabels() {
   if (!zoomG) return;
   if (ui.view === "map") {
-    const fs = 13 / curK;
-    zoomG.selectAll(".dlab").attr("font-size", fs).attr("display", function () {
+    const px = LABEL_PX(curK), fs = px / curK;
+    zoomG.selectAll(".dlab").attr("font-size", fs).attr("stroke-width", fs * 0.17).attr("display", function () {
       const d = DIST[this.getAttribute("data-id")];
       if (!d._bb) { const el = zoomG.select(`.dist[data-id="${d.id}"]`).node(); d._bb = el ? el.getBBox() : { width: 0, height: 0 }; }
-      const need = Math.max(30, 13 * 0.6 * distLabel(d).length + 10);   // room for "MO-01" (or "ND")
-      return d._bb.width * curK > need && d._bb.height * curK > 24 ? null : "none";
+      if (d._bb.width * curK < px * 1.5 || d._bb.height * curK < px) return "none";   // quick reject before the exact check
+      const k = labelMinZoom(d, this);
+      if (!d._lw) delete d._kmin;   // couldn't measure the text yet: check again on the next zoom
+      return curK >= k ? null : "none";
     });
   }
 }
