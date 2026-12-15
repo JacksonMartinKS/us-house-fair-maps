@@ -29,6 +29,7 @@
   --map-line: #ffffff;
   --state-line: #6f6a62;
   --map-state: #ffffff;
+  --dots-line: #1f1d22;
   --blank: #e9e3d8;
   --blank-line: #d6cec0;
   --pending: #d8d1c4;
@@ -43,7 +44,7 @@
 :root[data-theme="dark"] {
   --bg: #141116; --panel: #1c181f; --ink: #ede7ee; --muted: #a59ca8; --line: #2f2833;
   --plum: #d977ad; --plum-soft: #34202c; --dem: #73a7f2; --gop: #f2884f; --map-line: #141116;
-  --state-line: #8d8592; --map-state: #000000; --blank: #2a242e; --blank-line: #3a3240; --pending: #3b3441; --ind: #f0a33a;
+  --state-line: #8d8592; --map-state: #000000; --dots-line: #ebe7f0; --blank: #2a242e; --blank-line: #3a3240; --pending: #3b3441; --ind: #f0a33a;
   --dnum-m: #8fb0ff; --rnum-m: #ff9a84; --shadow: 0 8px 24px rgba(0, 0, 0, .5);
   color-scheme: dark;
 }
@@ -167,6 +168,13 @@ header.site-header .theme-tog svg { width: 15px; height: 15px; }
 svg .st { fill: var(--blank); stroke: none; }
 svg .st.click { cursor: pointer; }
 svg .st.click:hover { fill: color-mix(in srgb, var(--blank) 80%, var(--plum)); }
+#map.dots-on .st, #map.dots-on .st.click:hover { fill: transparent; }
+#map.dots-on .dist { fill-opacity: 0; stroke: var(--dots-line); }
+#map.dots-lean .dist { fill-opacity: .42; }
+#map.dots-on .stl { stroke: var(--dots-line); }
+svg .dots image { pointer-events: none; }
+.dotkey i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin: 0 4px 0 10px; vertical-align: 0; }
+#g-dots button:disabled { opacity: .45; cursor: default; }
 svg .stl { fill: none; stroke: var(--map-state); stroke-width: 1.3; vector-effect: non-scaling-stroke; stroke-linejoin: round; pointer-events: none; }
 svg .dist { stroke: var(--map-line); stroke-width: .7; vector-effect: non-scaling-stroke; stroke-linejoin: round; cursor: pointer; }
 svg .selring { fill: none; stroke: var(--ink); stroke-width: 2.6; vector-effect: non-scaling-stroke; pointer-events: none; stroke-linejoin: round; }
@@ -346,6 +354,12 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
         <button type="button" id="c-margin" aria-pressed="true">Margin</button>
         <button type="button" id="c-flip" aria-pressed="false" title="Solid: same party won it last time. Striped: it flipped.">Win / flip</button>
       </div></div>
+    <div class="grp" id="g-dots"><span class="k">Race dots</span>
+      <div class="seg" role="group" aria-label="Racial dot map">
+        <button type="button" id="r-off" aria-pressed="true">Off</button>
+        <button type="button" id="r-dots" aria-pressed="false" title="One dot per person (Census 2020), colored by race and ethnicity, with district outlines">Dots</button>
+        <button type="button" id="r-lean" aria-pressed="false" title="The dots with each district's color laid over them">Dots + color</button>
+      </div></div>
     <div class="grp"><span class="k">President</span>
       <div class="seg" role="group" aria-label="Presidential results">
         <button type="button" data-ds="p2016" aria-pressed="false">2016</button>
@@ -437,13 +451,14 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
     <div class="method">
       <p><b>Margins</b> are the Republican share minus the Democratic share of all votes cast. R+8 means the Republican won by 8 points; the map shades from D+30 to R+30 and saturates past that.</p>
       <p><b>Implied House results.</b> Redrawn districts never held a House election, so each one starts from its own presidential margin and adds a swing: how far House candidates ran ahead of or behind the top of the ticket. Part of that swing follows the incumbent most likely to run in each redrawn seat, so a strong or weak candidate’s showing carries over with them, and the rest is the average across every real district its voters came from. Each real district is paired with the one redrawn seat that keeps the most of its voters; seats left without a clear pair are treated as open. The two halves count equally. Each year is measured against the most recent presidential race (2016, 2020 or 2024), and races with no Democrat-vs-Republican matchup borrow the state’s average gap.</p>
+      <p><b>Race dots.</b> The Race dots toggle draws everyone counted in the 2020 Census (P.L. 94-171 redistricting data, by census block) as a dot colored by race and ethnicity: Hispanic of any race, and non-Hispanic White, Black, Asian (with Pacific Islanders), and Native American, other or multiracial. Each person is placed at a random spot near their block's center, spread over roughly the block's size, so dots show where people live but no single dot is a real address. Zoomed out, the colors blend by each group's share. "Dots + color" lays the district colors over the dots; "Dots" shows outlines only.</p>
       <p><b>Real maps.</b> The Fair / Real toggle swaps the proposed districts for the lines each election was actually held under: the 2012-cycle maps (with the court-ordered redraws in Florida, Virginia, Pennsylvania and North Carolina) for 2016–2020, the post-2020 maps for 2022 and 2024 (with the 2024 redraws in Alabama, Georgia, Louisiana, New York and North Carolina), and the 2025–26 mid-decade maps where states redrew for 2026. House results are the actual results. Each presidential result is shown on the lines of the House races held that year, using the published district-level numbers (Daily Kos Elections, or a DRA export of the official map). The 2020-to-2024 swing uses the 2020 vote on the 2022 lines, so it only shows where a state kept those lines for 2024; the 2016-to-2024 swing isn’t available because no state kept one set of lines across that stretch.</p>
       <p><b>Matching voters between old and new lines</b> uses counties (state House districts in Kansas), rescaled to match each district’s exact presidential totals, so it’s approximate in big metros and in New England.</p>
       <p id="as-of"></p>
     </div>
   </section>
 
-  <footer>Maps and site by Jackson Martin · District data via Dave’s Redistricting App · House results: FiveThirtyEight election-results archive (2016–24); unofficial 2026 returns from KWCH, Poliwave, The Green Papers, Decision Desk HQ, Wikipedia, Ballotpedia and the New York Times · State outlines: US Census Bureau 1:500k cartographic boundaries</footer>
+  <footer>Maps and site by Jackson Martin · District data via Dave’s Redistricting App · House results: FiveThirtyEight election-results archive (2016–24); unofficial 2026 returns from KWCH, Poliwave, The Green Papers, Decision Desk HQ, Wikipedia, Ballotpedia and the New York Times · State outlines: US Census Bureau 1:500k cartographic boundaries · Race dots: US Census Bureau 2020 P.L. 94-171 block data</footer>
 </div>
 <div id="tip" hidden></div>
 
@@ -539,7 +554,8 @@ const ST = {};                  // state abbr -> state file
 const DIST = {};                // district id -> district (with .st)
 let ORDER = [];                 // district ids in display order
 const HEXD = {};                // hex cell index -> district
-let ui = { view: "map", ds: "p2024", sel: null, selState: null, tab: "results", shade: "margin", plan: "fair" };
+let ui = { view: "map", ds: "p2024", sel: null, selState: null, tab: "results", shade: "margin", plan: "fair", dots: "off" };
+try { const v = localStorage.getItem("hfm-dots"); if (v === "dots" || v === "lean") ui.dots = v; } catch (e) {}
 try { if (localStorage.getItem("hfm-shade") === "flip") ui.shade = "flip"; } catch (e) {}
 // win/flip coloring: each result is compared with the election before it on the same proposed lines
 // (on the real maps, with the seat that had the same number, even where the state redrew)
@@ -782,6 +798,58 @@ function demoHTML(d) {
 const svg = d3.select("#map");
 let zoomG = null, zoom = null, curK = 1, hexBox = null;
 
+// ---------- racial dot map: pre-rendered tiles (data/dots), Census 2020 blocks ----------
+const DOTS = { idx: null, req: null, g: null, base: null, det: null, raf: 0 };
+const DOT_KEY = [["White", "#6fa8ff"], ["Black", "#4caf50"], ["Hispanic", "#ffb000"], ["Asian", "#ff4f4f"], ["Native, other & multiracial", "#9c8a5a"]];
+function scheduleDots() { if (!DOTS.raf) DOTS.raf = requestAnimationFrame(() => { DOTS.raf = 0; updateDots(); }); }
+function applyDots() {
+  const on = ui.dots !== "off" && ui.view === "map";
+  svg.classed("dots-on", on).classed("dots-lean", on && ui.dots === "lean");
+  for (const b of ["r-off", "r-dots", "r-lean"]) $(b).disabled = ui.view !== "map";
+  updateDots();
+}
+function updateDots() {
+  if (!DOTS.g) return;
+  const on = ui.dots !== "off" && ui.view === "map";
+  DOTS.g.attr("display", on ? null : "none");
+  if (!on) return;
+  if (!DOTS.idx) {
+    if (!DOTS.req) DOTS.req = fetch("data/dots/index.json").then(r => r.json()).then(j => { DOTS.idx = j; updateDots(); }).catch(() => { DOTS.req = null; });
+    return;
+  }
+  const I = DOTS.idx, T = I.tile, node = svg.node(), t = d3.zoomTransform(node);
+  const px = node.getBoundingClientRect().width / VB.w * t.k * (window.devicePixelRatio || 1);   // screen pixels per map unit
+  const L = Math.max(1, Math.min(5, Math.ceil(Math.log2(px) - 0.25)));
+  const x0 = -t.x / t.k, y0 = -t.y / t.k, x1 = (VB.w - t.x) / t.k, y1 = (VB.h - t.y) / t.k;
+  const tiles = (lv, inView) => {
+    const s = 2 ** lv, W = I.w5 / 2 ** (5 - lv), H = I.h5 / 2 ** (5 - lv), out = [];
+    for (const [tx, ty] of I.levels[lv] || []) {
+      const x = I.x0 + tx * T / s, y = I.y0 + ty * T / s, w = Math.min(T, W - tx * T) / s, h = Math.min(T, H - ty * T) / s;
+      if (inView && (x > x1 || x + w < x0 || y > y1 || y + h < y0)) continue;
+      out.push({ key: `${lv}/${tx}_${ty}`, x, y, w, h });
+    }
+    return out;
+  };
+  const sync = (grp, list) => grp.selectAll("image").data(list, d => d.key).join(enter => enter.append("image")
+    .attr("x", d => d.x).attr("y", d => d.y).attr("width", d => d.w).attr("height", d => d.h).attr("preserveAspectRatio", "none")
+    .each(function () { this.addEventListener("load", () => { this.__ok = true; dotsBase(); }, { once: true }); })
+    .attr("href", d => `data/dots/${d.key}.webp`));
+  sync(DOTS.base, tiles(1, false));                 // whole country, coarse: shown while sharper tiles load
+  sync(DOTS.det, L > 1 ? tiles(L, true) : []);
+  dotsBase();
+}
+function dotsBase() {   // hide the coarse layer once the sharp tiles in view have loaded, so the two don't stack
+  if (!DOTS.det) return;
+  const n = DOTS.det.selectAll("image").nodes();
+  DOTS.base.attr("display", n.length && n.every(e => e.__ok) ? "none" : null);
+}
+function setDots(v) {
+  ui.dots = v;
+  for (const [b, k] of [["r-off", "off"], ["r-dots", "dots"], ["r-lean", "lean"]]) $(b).setAttribute("aria-pressed", ui.dots === k);
+  try { localStorage.setItem("hfm-dots", v); } catch (e) {}
+  applyDots(); renderLegend();
+}
+
 function setupSVG(w, h) {
   svg.attr("viewBox", `0 0 ${w} ${h}`).selectAll("*").remove();
   const defs = svg.append("defs");
@@ -796,10 +864,10 @@ function setupSVG(w, h) {
     fp.append("rect").attr("class", "s").attr("width", ps * (p === "R" ? 0.3 : 0.45)).attr("height", ps);
   }
   svg.append("rect").attr("width", w).attr("height", h).attr("fill", "transparent").on("click", () => { hideTip(); clearSelection(); });
-  zoomG = svg.append("g").attr("class", "zg");
+  zoomG = svg.append("g").attr("class", "zg"); DOTS.g = null;
   zoom = d3.zoom().scaleExtent([1, 30]).translateExtent([[-w * 0.1, -h * 0.1], [w * 1.1, h * 1.1]])
     .on("zoom", ev => {
-      zoomG.attr("transform", ev.transform); curK = ev.transform.k; onZoomLabels();
+      zoomG.attr("transform", ev.transform); curK = ev.transform.k; onZoomLabels(); scheduleDots();
       svg.selectAll(".flippat").attr("patternTransform", `rotate(45) scale(${1 / curK})`);   // stripes stay the same size on screen
     });
   svg.call(zoom).on("dblclick.zoom", null);
@@ -814,6 +882,8 @@ function drawGeo() {
     .attr("class", ([ab]) => "st click").attr("d", ([, s]) => s.path).attr("data-st", ([ab]) => ab)
     .on("click", (ev, [ab]) => { ev.stopPropagation(); selectState(ab, true); })
     .on("mousemove", (ev, [ab]) => stateTip(ev, ab)).on("mouseleave", hideTip);
+  // racial dot map tiles sit between the blank state fills and the districts
+  DOTS.g = g.append("g").attr("class", "dots"); DOTS.base = DOTS.g.append("g"); DOTS.det = DOTS.g.append("g");
   // clip each state's districts to its outline so lines over the ocean or bays are cut away
   const defs = svg.select("defs");
   for (const [ab, s] of Object.entries(NAT.states)) defs.append("clipPath").attr("id", "cl-" + ab).append("path").attr("d", s.path);
@@ -834,7 +904,7 @@ function drawGeo() {
     lab.append("text").attr("class", "dlab").attr("data-id", id).attr("x", d.lp[0]).attr("y", d.lp[1])
       .attr("text-anchor", "middle").attr("dominant-baseline", "central").text(distLabel(d));
   }
-  paint();
+  paint(); updateDots();
 }
 
 const HEX_DIRS = { even: [[1, 0], [0, 1], [-1, 1], [-1, 0], [-1, -1], [0, -1]], odd: [[1, 0], [1, 1], [0, 1], [-1, 0], [0, -1], [1, -1]] };
@@ -1063,6 +1133,7 @@ function renderHeader() {
 }
 function renderLegend() {
   renderLegendMain();
+  if (ui.dots !== "off" && ui.view === "map") $("legend").insertAdjacentHTML("beforeend", `<p class="note dotkey" style="margin:6px 0 0"><b>Race dots</b> · one per person, Census 2020:${DOT_KEY.map(([g, c]) => `<i style="background:${c}"></i>${g}`).join("")}</p>`);
   if (isReal()) $("legend").insertAdjacentHTML("beforeend", `<p class="note" style="margin:6px 0 0">Real maps: each election is shown on the district lines it was actually held under, with its actual result. The lines change where states redrew: after the 2020 census, in court-ordered redraws, and in the 2025–26 mid-decade redraws.</p>`);
 }
 function renderLegendMain() {
@@ -1281,6 +1352,7 @@ function setView(v) {
   $("maphint").textContent = v === "map" ? "Click a state to zoom · scroll or pinch to zoom" : "Every district is the same size · seats with no result for this view are blank";
   for (const d of Object.values(DIST)) delete d._bb;
   v === "map" ? drawGeo() : drawHex();
+  applyDots(); renderLegend();
 }
 function setShade(s) {
   ui.shade = s;
@@ -1317,6 +1389,7 @@ function wire() {
   $("v-hex").onclick = () => setView("hex");
   $("c-margin").onclick = () => setShade("margin");
   $("c-flip").onclick = () => setShade("flip");
+  $("r-off").onclick = () => setDots("off"); $("r-dots").onclick = () => setDots("dots"); $("r-lean").onclick = () => setDots("lean");
   $("c-margin").setAttribute("aria-pressed", ui.shade === "margin"); $("c-flip").setAttribute("aria-pressed", ui.shade === "flip");
   document.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => setDS(b.dataset.ds));
   $("z-in").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1.8);
@@ -1542,7 +1615,7 @@ async function boot() {
   wire();
   setupHypo(); renderHeader(); renderLegend(); renderProgress();
   wireFairness(); renderFairness(); renderTopSummary();
-  drawGeo();
+  drawGeo(); setDots(ui.dots);
   const h = decodeURIComponent(location.hash.slice(1));
   if (DIST[h]) selectDistrict(h, { zoomTo: false, fromHash: true });
   else renderCard();
