@@ -348,6 +348,7 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
         <button type="button" id="c-edu" aria-pressed="false" title="Adults 25+ with a bachelor’s degree or more">Education</button>
         <button type="button" id="c-age" aria-pressed="false" title="Median age">Age</button>
         <button type="button" id="c-inc" aria-pressed="false" title="Median household income">Income</button>
+        <button type="button" id="c-dens" aria-pressed="false" title="Typical density: how built-up the average resident’s neighborhood is">Density</button>
       </div></div>
     <div class="grp" id="g-dots"><span class="k">Dot map</span>
       <div class="seg" role="group" aria-label="Racial dot map">
@@ -505,6 +506,7 @@ const DEMO_COLORS = {
   age: ["#e2bf7f", "#c8913f", "#96621f", "#5f3b11"],
   inc: ["#d9dee7", "#a7b3c6", "#6f819e", "#3f4f6b"],
   home: ["#3a7c95", "#e69f00"],
+  dens: ["#352866", "#8a7cc4", "#d9a35b", "#7fa36b"],
 };
 const INC_EDGES = [0, 10, 15, 20, 25, 30, 35, 40, 45, 50, 60, 75, 100, 125, 150, 200, Infinity];
 const AGE_EDGES = [0, 5, 10, 15, 18, 20, 21, 22, 25, 30, 35, 40, 45, 50, 55, 60, 62, 65, 67, 70, 75, 80, 85, 100];
@@ -550,7 +552,7 @@ let ORDER = [];                 // district ids in display order
 const HEXD = {};                // hex cell index -> district
 let ui = { view: "map", ds: "p2024", sel: null, selState: null, tab: "results", shade: "margin", plan: "fair", dots: "off" };
 try { const v = localStorage.getItem("hfm-dots"); if (v === "dots" || v === "lean") ui.dots = v; } catch (e) {}
-try { const v = localStorage.getItem("hfm-shade"); if (["flip", "race", "edu", "age", "inc"].includes(v)) ui.shade = v; } catch (e) {}
+try { const v = localStorage.getItem("hfm-shade"); if (["flip", "race", "edu", "age", "inc", "dens"].includes(v)) ui.shade = v; } catch (e) {}
 // win/flip coloring: each result is compared with the election before it on the same proposed lines
 // (on the real maps, with the seat that had the same number, even where the state redrew)
 const PREV = { p2020: "p2016", p2024: "p2020", h2018: "h2016", h2020: "h2018", h2022: "h2020", h2024: "h2022", h2026: "h2024", env: "h2024" };
@@ -686,19 +688,24 @@ const DEMO_MODE = {
   edu: { title: "Education", what: "Adults 25+ with a bachelor’s degree or more (2022 ACS)", key: "bachPlus", ramp: ["#eef5f7", "#16455a"], fmt: x => Math.round(x * 100) + "%" },
   age: { title: "Age", what: "Median age (2022 ACS)", key: "medAge", ramp: ["#f8eedb", "#5a3710"], fmt: x => x.toFixed(0) },
   inc: { title: "Income", what: "Median household income (2022 ACS)", key: "medInc", ramp: ["#eef0f4", "#34425c"], fmt: x => (x >= 200 ? "$200k+" : "$" + Math.round(x) + "k") },
+  dens: { title: "Density", what: "Typical density: people per square mile within about a mile of the average resident (2020 census blocks), so empty land doesn’t count", get: d => (d.dens ? d.dens.typ : NaN), log: true, ramp: ["#f1eef8", "#352866"],
+    fmt: x => (x >= 9500 ? Math.round(x / 1000) + "k" : x >= 1000 ? (x / 1000).toFixed(1) + "k" : String(Math.round(x / 10) * 10)) },
 };
+const demoAt = (M, lo, hi, t) => (M.log ? Math.exp(Math.log(lo) + t * (Math.log(hi) - Math.log(lo))) : lo + t * (hi - lo));
 let DEMO_DOM = {};   // per measure: the 5th and 95th percentile across all proposed districts
 const isDemoShade = () => !!DEMO_MODE[ui.shade];
 function demoValue(d, mode = ui.shade) {
-  const D = d.demoD; if (!D) return null;
-  if (mode === "race") { const r = D.race, g = r.indexOf(Math.max(...r)); return { g, share: r[g], txt: `${RACE_GROUPS[g]} ${Math.round(r[g] * 100)}%` }; }
-  const M = DEMO_MODE[mode], x = D[M.key]; return isFinite(x) ? { x, txt: M.fmt(x) } : null;
+  const D = d.demoD;
+  if (mode === "race") { if (!D) return null; const r = D.race, g = r.indexOf(Math.max(...r)); return { g, share: r[g], txt: `${RACE_GROUPS[g]} ${Math.round(r[g] * 100)}%` }; }
+  const M = DEMO_MODE[mode], x = M.get ? M.get(d) : D ? D[M.key] : NaN;
+  return isFinite(x) ? { x, txt: M.get ? Math.round(x).toLocaleString("en-US") + (mode === "dens" ? " / sq mi" : "") : M.fmt(x) } : null;
 }
 function demoFill(d) {
   const v = demoValue(d); if (!v) return "url(#pend)";
   if (ui.shade === "race") { const t = Math.max(0, Math.min(1, (v.share - 0.35) / 0.55)); return d3.interpolateLab(...RACE_RAMP[v.g])(0.12 + 0.88 * t); }
-  const [lo, hi] = DEMO_DOM[ui.shade] || [0, 1], t = Math.max(0, Math.min(1, (v.x - lo) / (hi - lo)));
-  return d3.interpolateLab(...DEMO_MODE[ui.shade].ramp)(t);
+  const M = DEMO_MODE[ui.shade], [lo, hi] = DEMO_DOM[ui.shade] || [0, 1];
+  const t = Math.max(0, Math.min(1, M.log ? (Math.log(v.x) - Math.log(lo)) / (Math.log(hi) - Math.log(lo)) : (v.x - lo) / (hi - lo)));
+  return d3.interpolateLab(...M.ramp)(t);
 }
 function fillFor(d) {
   if (isDemoShade()) return demoFill(d);
@@ -772,14 +779,16 @@ function buildDemo() {
   const all = Object.values(DIST).filter(d => d.demoD);
   RANK_N = all.length;
   for (const [mode, M] of Object.entries(DEMO_MODE)) {
-    if (!M.key || !all.length || isReal()) continue;
-    const xs = all.map(d => d.demoD[M.key]).filter(isFinite).sort((a, b) => a - b);
+    if ((!M.key && !M.get) || !all.length || isReal()) continue;
+    const xs = (M.get ? Object.values(DIST).map(M.get) : all.map(d => d.demoD[M.key])).filter(x => isFinite(x) && x > 0).sort((a, b) => a - b);
     DEMO_DOM[mode] = [d3.quantileSorted(xs, 0.05), d3.quantileSorted(xs, 0.95)];
   }
   for (const m of ["bachPlus", "medInc", "medAge", "density"]) {
     RANKS[m] = {};
     all.filter(d => isFinite(d.demoD[m])).sort((a, b) => b.demoD[m] - a.demoD[m]).forEach((d, i) => { RANKS[m][d.id] = i + 1; });
   }
+  RANKS.typDens = {};
+  all.filter(d => d.dens).sort((a, b) => b.dens.typ - a.dens.typ).forEach((d, i) => { RANKS.typDens[d.id] = i + 1; });
 }
 function demoHTML(d) {
   const st = ST[d.st];
@@ -806,14 +815,17 @@ function demoHTML(d) {
     ${tile("Bachelor’s+", P(D.bachPlus), `${esc(st.name)} ${P(S.bachPlus)}`, rk("bachPlus", "most educated"))}
     ${tile("Median income", inc(D.medInc), `${esc(st.name)} ${inc(S.medInc)}`, rk("medInc", "highest income"))}
     ${tile("Median age", n0(D.medAge), `${esc(st.name)} ${n0(S.medAge)}`, rk("medAge", "oldest"))}
-    ${tile("People / sq mi", dens(D.density), `${tier(D.density)} · ${esc(st.name)} ${dens(S.density)}`, rk("density", "densest"))}</div>`;
+    ${tile("Typical density", d.dens ? dens(d.dens.typ) : "—", `per sq mi · ${esc(st.name)} ${st.dens ? dens(st.dens.typ) : "—"}`, rk("typDens", "densest"))}</div>`;
+  const mixSh = m => { const t = m.reduce((a, b) => a + b, 0); return m.map(x => (t > 0 ? x / t : 0)); };
+  if (d.dens && st.dens) h += bar("Where people live", ["Urban", "Suburban", "Small town", "Rural"], DEMO_COLORS.dens, mixSh(d.dens.mix), mixSh(st.dens.mix),
+    `Typical density is the population density within about a mile of the average resident, so empty land doesn’t pull it down. Plain population ÷ land area: ${dens(D.density)} per sq mi (${esc(st.name)} ${dens(S.density)}).`);
   h += bar("Race & ethnicity · eligible voters", ["White", "Hispanic", "Black", "Asian", "Other"], DEMO_COLORS.race, D.race, S.race);
   h += bar("Education · adults 25+", ["HS or less", "Some college", "Bachelor’s", "Post-grad"], DEMO_COLORS.edu, D.edu, S.edu);
   h += bar("Age · adults 18+", ["18–29", "30–44", "45–64", "65+"], DEMO_COLORS.age, D.age, S.age, `Under 18: ${P(D.under18)} of residents (${esc(st.name)} ${P(S.under18)})`);
   h += bar("Household income", ["<$50k", "$50–100k", "$100–200k", "$200k+"], DEMO_COLORS.inc, D.inc, S.inc);
   if (D.home && S.home) h += bar("Housing", ["Own", "Rent"], DEMO_COLORS.home, D.home, S.home,
     `Live alone: ${P(D.alone)} of households (${esc(st.name)} ${P(S.alone)}) · Families with kids: ${P(D.kids)} (${esc(st.name)} ${P(S.kids)})`);
-  return h + `<div class="demo-source">Ranks are among the ${RANK_N} mapped districts with demographic data. Eligible voters: 2024 CVAP. Education, age, income: 2022 ACS. Density: 2020 census population over land area. Via DRA.</div>`;
+  return h + `<div class="demo-source">Ranks are among the ${RANK_N} mapped districts with demographic data. Eligible voters: 2024 CVAP. Education, age, income: 2022 ACS. Typical density and where people live: 2020 census blocks. Via DRA and the Census Bureau.</div>`;
 }
 
 // =====================================================================
@@ -1115,7 +1127,7 @@ function placeTip(ev) {
 function distTip(ev, d) {
   if (ev.pointerType && ev.pointerType !== "mouse") return;
   if (isDemoShade()) {
-    const v = demoValue(d), S = ST[d.st].demoState, sv = S ? demoValue({ demoD: S }) : null;
+    const v = demoValue(d), S = ST[d.st], sv = demoValue({ demoD: S.demoState, dens: S.dens });
     tip.innerHTML = `<div class="h">${esc(d.id)}<span>${v ? v.txt : "—"}</span></div><div class="m">${esc(ST[d.st].name)} · ${DEMO_MODE[ui.shade].title}${v ? (sv ? ` · state ${sv.txt}` : "") : " · no demographic data for this district"}</div>`;
     tip.hidden = false; placeTip(ev); return;
   }
@@ -1172,7 +1184,8 @@ function demoLegend() {
     return `<div class="legend-row">${RACE_GROUPS.map((g, i) => `<span class="it"><b>${g}</b>${sw(i)}</span>`).join("")}</div><p class="note" style="margin:6px 0 0">${M.what}. Lightest is a plurality under 40%; darkest is 90% or more.</p>`;
   }
   const [lo, hi] = DEMO_DOM[ui.shade] || [0, 1];
-  return `<div class="legend-row"><span class="it"><b>${M.fmt(lo)}</b><span class="gbar" style="background:linear-gradient(90deg,${d3.range(0, 1.0001, 0.1).map(t => d3.interpolateLab(...M.ramp)(t)).join(",")})"></span><b>${M.fmt(hi)}+</b></span></div><p class="note" style="margin:6px 0 0">${M.what}, by proposed district. The scale runs from the 5th to the 95th percentile of all districts.</p>`;
+  const extra = ui.shade === "dens" ? " Urban: 4,000+ per sq mi around you. Rural: under 500. In between, suburban if 100,000+ people live within about 8 miles, otherwise small town. Each district’s mix is on its card." : "";
+  return `<div class="legend-row"><span class="it"><b>${M.fmt(lo)}</b><span class="gbar" style="background:linear-gradient(90deg,${d3.range(0, 1.0001, 0.1).map(t => d3.interpolateLab(...M.ramp)(t)).join(",")})"></span><b>${M.fmt(hi)}+</b></span></div><p class="note" style="margin:6px 0 0">${M.what}, by proposed district. The scale runs from the 5th to the 95th percentile of all districts${M.log ? " (log scale)" : ""}.${extra}</p>`;
 }
 function renderLegendMain() {
   renderTopLegend();
@@ -1382,10 +1395,10 @@ function setView(v) {
   v === "map" ? drawGeo() : drawHex();
   applyDots(); renderLegend();
 }
-const SHADES = ["margin", "flip", "race", "edu", "age", "inc"];
+const SHADES = ["margin", "flip", "race", "edu", "age", "inc", "dens"];
 function syncShadeButtons() {
   for (const k of SHADES) $("c-" + k).setAttribute("aria-pressed", ui.shade === k);
-  for (const k of ["race", "edu", "age", "inc"]) { const b = $("c-" + k); b.disabled = isReal(); b.title = isReal() ? "Demographics are only available for the proposed districts" : b.dataset.t || b.title; }
+  for (const k of ["race", "edu", "age", "inc", "dens"]) { const b = $("c-" + k); b.disabled = isReal(); b.title = isReal() ? "Demographics are only available for the proposed districts" : b.dataset.t || b.title; }
 }
 function setShade(s) {
   ui.shade = s;
@@ -1422,7 +1435,7 @@ function wire() {
   $("v-hex").onclick = () => setView("hex");
   $("c-margin").onclick = () => setShade("margin");
   $("c-flip").onclick = () => setShade("flip");
-  for (const k of ["race", "edu", "age", "inc"]) { $("c-" + k).dataset.t = $("c-" + k).title; $("c-" + k).onclick = () => setShade(k); }
+  for (const k of ["race", "edu", "age", "inc", "dens"]) { $("c-" + k).dataset.t = $("c-" + k).title; $("c-" + k).onclick = () => setShade(k); }
   $("r-off").onclick = () => setDots("off"); $("r-dots").onclick = () => setDots("dots"); $("r-lean").onclick = () => setDots("lean");
   syncShadeButtons();
   document.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => setDS(b.dataset.ds));
@@ -1508,7 +1521,7 @@ function renderTopLegend() {
   if (isDemoShade()) {
     const M = DEMO_MODE[ui.shade];
     if (ui.shade === "race") { title = "Largest group"; items = RACE_GROUPS.map((g, i) => it(RACE_RAMP[i][1], g)); }
-    else { const [lo, hi] = DEMO_DOM[ui.shade] || [0, 1]; title = M.title; items = [0, 0.25, 0.5, 0.75, 1].map(t => it(d3.interpolateLab(...M.ramp)(t), M.fmt(lo + t * (hi - lo)) + (t === 1 ? "+" : ""))); }
+    else { const [lo, hi] = DEMO_DOM[ui.shade] || [0, 1]; title = M.title; items = [0, 0.25, 0.5, 0.75, 1].map(t => it(d3.interpolateLab(...M.ramp)(t), M.fmt(demoAt(M, lo, hi, t)) + (t === 1 ? "+" : ""))); }
   } else if (D.kind === "swing") {
     title = "Swing";
     items = [[-0.1, "D 10+"], [-0.065, "D 3–10"], [-0.015, "D <3"], [0.015, "R <3"], [0.065, "R 3–10"], [0.1, "R 10+"]].map(([m, t]) => it(marginColor(m * SWING_K), t));
