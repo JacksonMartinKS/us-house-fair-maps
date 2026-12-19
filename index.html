@@ -126,6 +126,8 @@ header.site-header .theme-tog svg { width: 15px; height: 15px; }
 .whatif.on { border-color: var(--plum); }
 .whatif.on input { accent-color: var(--plum); }
 .whatif.on output { color: var(--plum); }
+.whatif .envstep { width: 24px; height: 24px; padding: 0; border: 1px solid var(--line); border-radius: 50%; background: var(--bg); font-size: 10px; line-height: 1; cursor: pointer; display: inline-grid; place-items: center; }
+.whatif .envstep:hover { border-color: var(--plum); }
 .grp > .k { font-size: 12.5px; color: var(--muted); text-transform: uppercase; letter-spacing: .09em; font-weight: 600; }
 .seg { display: inline-flex; background: var(--line); border-radius: 9px; padding: 3px; gap: 2px; }
 .seg button { font: 600 14px var(--f-body); border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; }
@@ -291,18 +293,6 @@ details.fair-st[open] summary { margin-bottom: 8px; }
 section { display: flex; flex-direction: column; gap: 12px; }
 h2 { font-family: var(--f-display); font-weight: 700; font-size: 26px; margin: 0; line-height: 1.1; }
 .sec-head p { margin: 4px 0 0; color: var(--muted); max-width: 75ch; font-size: 15px; }
-.prog { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 6px; }
-.prog button { display: flex; justify-content: space-between; align-items: center; gap: 6px; font: 600 14px var(--f-body); color: var(--ink); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 6px 9px; cursor: pointer; text-align: left; }
-.prog button span { font-family: var(--f-mono); font-size: 12.5px; color: var(--muted); font-weight: 500; }
-.prog button.proposed { border-color: var(--plum); background: var(--plum-soft); }
-.seg button:disabled { opacity: .4; cursor: not-allowed; }
-.prog button.at-large { border-style: dashed; border-color: var(--state-line); }
-.prog button:hover { border-color: var(--plum); }
-.keys { display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; color: var(--muted); }
-.keys span { display: inline-flex; align-items: center; gap: 6px; }
-.keys i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); background: var(--panel); display: inline-block; }
-.keys i.p { border-color: var(--plum); background: var(--plum-soft); }
-.keys i.a { border-style: dashed; border-color: var(--state-line); }
 .method { font-size: 15px; color: var(--muted); max-width: 78ch; display: flex; flex-direction: column; gap: 10px; }
 .method p { margin: 0; }
 .method b { color: var(--ink); font-weight: 600; }
@@ -354,7 +344,7 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
         <button type="button" id="c-margin" aria-pressed="true">Margin</button>
         <button type="button" id="c-flip" aria-pressed="false" title="Solid: same party won it last time. Striped: it flipped.">Win / flip</button>
       </div></div>
-    <div class="grp" id="g-dots"><span class="k">Race dots</span>
+    <div class="grp" id="g-dots"><span class="k">Dot map</span>
       <div class="seg" role="group" aria-label="Racial dot map">
         <button type="button" id="r-off" aria-pressed="true">Off</button>
         <button type="button" id="r-dots" aria-pressed="false" title="One dot per person (Census 2020), colored by race and ethnicity, with district outlines">Dots</button>
@@ -382,8 +372,8 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
         <button type="button" data-ds="h2026" aria-pressed="false">2026</button>
       </div></div>
     <div class="grp"><span class="k">What if</span>
-      <div class="whatif" id="whatif" title="The 2026 pattern, shifted to any national environment"><span class="end">D+20</span><input type="range" id="env" min="-20" max="20" step="0.5" value="13" aria-label="Hypothetical national House environment, D+20 to R+20">
-        <span class="end">R+20</span><output id="env-out" for="env">R+13</output></div></div>
+      <div class="whatif" id="whatif" title="The 2026 pattern, shifted to any national environment"><button type="button" class="envstep D" id="env-d" title="Half a point more Democratic" aria-label="Half a point more Democratic">◀</button><span class="end">D+20</span><input type="range" id="env" min="-20" max="20" step="0.5" value="0" aria-label="Hypothetical national House environment, D+20 to R+20">
+        <span class="end">R+20</span><button type="button" class="envstep R" id="env-r" title="Half a point more Republican" aria-label="Half a point more Republican">▶</button><output id="env-out" for="env">Even</output></div></div>
   </div>
 
   <div class="seat-head">
@@ -417,12 +407,6 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
     </aside>
   </div>
 
-  <section>
-    <div class="sec-head"><h2>Map progress</h2><p id="prog-dek">Each state, with its number of seats after the 2020 census. Click one to zoom to it.</p></div>
-    <div class="keys"><span><i class="p"></i>Proposed map drawn</span><span><i class="a"></i>At-large (one seat, nothing to draw)</span><span><i></i>Not drawn yet</span></div>
-    <div class="prog" id="prog"></div>
-  </section>
-
   <section id="fair" aria-labelledby="fair-h">
     <div class="sec-head"><h2 id="fair-h">Is it fair?</h2><p>How the proposed districts compare with the lines actually used, measured on the presidential vote so candidates and incumbency don’t muddy the comparison. Every measure uses the two-party vote.</p></div>
     <div class="grp"><span class="k">Presidential baseline</span>
@@ -431,7 +415,6 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
         <button type="button" data-y="2020" aria-pressed="false">2020</button>
         <button type="button" data-y="2024" aria-pressed="true">2024</button>
       </div></div>
-    <p class="fair-sum" id="fair-sum"></p>
     <div class="tblwrap"><table class="ftab" id="fair-tab"></table></div>
     <figure class="fair-fig">
       <figcaption id="fair-cap"></figcaption>
@@ -439,7 +422,6 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
       <div class="fair-keys" id="fair-keys"></div>
     </figure>
     <h3>Why each House year lands where it does</h3>
-    <p class="fair-sum" id="fair-house-dek"></p>
     <div class="tblwrap"><table class="ftab" id="fair-house"></table></div>
     <details class="fair-st"><summary>State by state</summary>
       <div class="tblwrap"><table class="ftab" id="fair-states"></table></div>
@@ -451,14 +433,12 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
     <div class="method">
       <p><b>Margins</b> are the Republican share minus the Democratic share of all votes cast. R+8 means the Republican won by 8 points; the map shades from D+30 to R+30 and saturates past that.</p>
       <p><b>Implied House results.</b> Redrawn districts never held a House election, so each one starts from its own presidential margin and adds a swing: how far House candidates ran ahead of or behind the top of the ticket. Part of that swing follows the incumbent most likely to run in each redrawn seat, so a strong or weak candidate’s showing carries over with them, and the rest is the average across every real district its voters came from. Each real district is paired with the one redrawn seat that keeps the most of its voters; seats left without a clear pair are treated as open. The two halves count equally. Each year is measured against the most recent presidential race (2016, 2020 or 2024), and races with no Democrat-vs-Republican matchup borrow the state’s average gap.</p>
-      <p><b>Race dots.</b> The Race dots toggle draws everyone counted in the 2020 Census (P.L. 94-171 redistricting data, by census block) as a dot colored by race and ethnicity: Hispanic of any race, and non-Hispanic White, Black, Asian (with Pacific Islanders), and Native American, other or multiracial. Each person is placed at a random spot near their block's center, spread over roughly the block's size, so dots show where people live but no single dot is a real address. Zoomed out, the colors blend by each group's share. "Dots + color" lays the district colors over the dots; "Dots" shows outlines only.</p>
       <p><b>Real maps.</b> The Fair / Real toggle swaps the proposed districts for the lines each election was actually held under: the 2012-cycle maps (with the court-ordered redraws in Florida, Virginia, Pennsylvania and North Carolina) for 2016–2020, the post-2020 maps for 2022 and 2024 (with the 2024 redraws in Alabama, Georgia, Louisiana, New York and North Carolina), and the 2025–26 mid-decade maps where states redrew for 2026. House results are the actual results. Each presidential result is shown on the lines of the House races held that year, using the published district-level numbers (Daily Kos Elections, or a DRA export of the official map). The 2020-to-2024 swing uses the 2020 vote on the 2022 lines, so it only shows where a state kept those lines for 2024; the 2016-to-2024 swing isn’t available because no state kept one set of lines across that stretch.</p>
       <p><b>Matching voters between old and new lines</b> uses counties (state House districts in Kansas), rescaled to match each district’s exact presidential totals, so it’s approximate in big metros and in New England.</p>
-      <p id="as-of"></p>
     </div>
   </section>
 
-  <footer>Maps and site by Jackson Martin · District data via Dave’s Redistricting App · House results: FiveThirtyEight election-results archive (2016–24); unofficial 2026 returns from KWCH, Poliwave, The Green Papers, Decision Desk HQ, Wikipedia, Ballotpedia and the New York Times · State outlines: US Census Bureau 1:500k cartographic boundaries · Race dots: US Census Bureau 2020 P.L. 94-171 block data</footer>
+  <footer>Maps and site by Jackson Martin · District data via Dave’s Redistricting App · House results: FiveThirtyEight election-results archive (2016–24); unofficial 2026 returns from KWCH, Poliwave, The Green Papers, Decision Desk HQ, Wikipedia, Ballotpedia and the New York Times · State outlines: US Census Bureau 1:500k cartographic boundaries · Dot map: US Census Bureau 2020 P.L. 94-171 block data</footer>
 </div>
 <div id="tip" hidden></div>
 
@@ -1133,7 +1113,7 @@ function renderHeader() {
 }
 function renderLegend() {
   renderLegendMain();
-  if (ui.dots !== "off" && ui.view === "map") $("legend").insertAdjacentHTML("beforeend", `<p class="note dotkey" style="margin:6px 0 0"><b>Race dots</b> · one per person, Census 2020:${DOT_KEY.map(([g, c]) => `<i style="background:${c}"></i>${g}`).join("")}</p>`);
+  if (ui.dots !== "off" && ui.view === "map") $("legend").insertAdjacentHTML("beforeend", `<p class="note dotkey" style="margin:6px 0 0"><b>Dot map</b> · one per person, Census 2020:${DOT_KEY.map(([g, c]) => `<i style="background:${c}"></i>${g}`).join("")}</p>`);
   if (isReal()) $("legend").insertAdjacentHTML("beforeend", `<p class="note" style="margin:6px 0 0">Real maps: each election is shown on the district lines it was actually held under, with its actual result. The lines change where states redrew: after the 2020 census, in court-ordered redraws, and in the 2025–26 mid-decade redraws.</p>`);
 }
 function renderLegendMain() {
@@ -1168,17 +1148,6 @@ function renderLegendMain() {
     ${ORDER.some(id => valueOf(DIST[id], ui.ds).opp) ? `<span class="it"><span class="sw" style="background:var(--blank);border:2.5px solid var(--ind)"></span>Independent or Libertarian ran instead of a Democrat (counted on the D side)</span>` : ""}
     ${ORDER.some(id => valueOf(DIST[id], ui.ds).unc) ? `<span class="it"><span class="sw" style="background:${marginColor(-1, true)}"></span><span class="sw" style="background:${marginColor(1, true)}"></span>No opponent</span>` : ""}
     ${(() => { const n = ORDER.filter(id => valueOf(DIST[id], ui.ds).est).length; return n ? `<span class="it">${n} seat${n === 1 ? "" : "s"} with no D-vs-R race in 2026 use an estimate (2024 presidential margin plus the state’s House-vs-president gap)</span>` : ""; })()}` : ""}</div>`;
-}
-function renderProgress() {
-  const abs = Object.keys(NAT.states).sort((a, b) => NAT.states[a].name.localeCompare(NAT.states[b].name));
-  $("prog").innerHTML = abs.map(ab => {
-    const s = NAT.states[ab], k = ST[ab] ? ST[ab].kind : "", pend = ST[ab] && ST[ab].pending;
-    return `<button type="button" class="${k}" data-st="${ab}" title="${esc(s.name)}: ${s.seats} seat${s.seats > 1 ? "s" : ""}${k ? (k === "proposed" ? (pend ? ", lines drawn, results pending" : ", proposed map drawn") : ", at-large") : ", not drawn yet"}">${ab}${pend ? "*" : ""}<span>${s.seats}</span></button>`;
-  }).join("");
-  const pendSt = Object.values(ST).filter(s => s.pending).map(s => s.name);
-  const drawn = Object.values(ST).filter(s => s.kind === "proposed"), al = Object.values(ST).filter(s => s.kind === "at-large");
-  const seatsDrawn = drawn.reduce((a, s) => a + s.seats, 0), seatsAL = al.reduce((a, s) => a + s.seats, 0);
-  $("prog-dek").textContent = `${seatsDrawn} seats redrawn in ${drawn.length} state${drawn.length === 1 ? "" : "s"}, plus ${seatsAL} at-large seats. ${TOTAL - seatsDrawn - seatsAL ? `${TOTAL - seatsDrawn - seatsAL} seats to go.` : "Every seat is in."}${pendSt.length ? ` * ${pendSt.join(", ")}: lines drawn, results pending.` : ""} Click a state to zoom to it.`;
 }
 
 // =====================================================================
@@ -1405,18 +1374,12 @@ function wire() {
     envRaf = requestAnimationFrame(() => { renderHeader(); paint(); renderCard(); });
   };
   $("env").addEventListener("input", envGo);
+  const envStep = dv => { const e = $("env"); e.value = Math.max(+e.min, Math.min(+e.max, +e.value + dv)); envGo(); };
+  $("env-d").onclick = () => envStep(-0.5); $("env-r").onclick = () => envStep(0.5);
   $("env").addEventListener("click", () => { if (ui.ds !== "env") envGo(); });
   $("card").addEventListener("click", e => {
     const t = e.target.closest("[data-tab]"); if (t) { ui.tab = t.dataset.tab; renderCard(); return; }
     const p = e.target.closest("[data-pick]"); if (p) { e.preventDefault(); selectDistrict(p.dataset.pick, { zoomTo: false }); }
-  });
-  $("prog").addEventListener("click", e => {
-    const b = e.target.closest("[data-st]"); if (!b) return;
-    const ab = b.dataset.st;
-    const ids = ORDER.filter(id => DIST[id].st === ab);
-    if (ids.length === 1) selectDistrict(ids[0], { zoomTo: true });
-    else selectState(ab, true);
-    $("mapcard").scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center" });
   });
   addEventListener("hashchange", () => { const id = decodeURIComponent(location.hash.slice(1)); if (DIST[id] && id !== ui.sel) selectDistrict(id, { zoomTo: true, fromHash: true }); });
   addEventListener("scroll", hideTip, { passive: true });
@@ -1523,11 +1486,6 @@ function renderFairness() {
   const [a, b, c] = plans.map(p => p.m), natM = (nat - 0.5) * 200, win = nat > 0.5 ? "Republican" : "Democrat";
   const cand = { 2016: ["Trump", "Clinton"], 2020: ["Trump", "Biden"], 2024: ["Trump", "Harris"] }[P];
   const winner = nat > 0.5 ? cand[0] : cand[1];
-  $("fair-sum").innerHTML = `${winner} won the ${P} two-party vote by ${Math.abs(natM).toFixed(1)} points. On that vote the proposed maps give Trump <b>${a.rWon}</b> districts; the lines used in ${y1} gave him ${b.rWon} and the lines used in ${y2} ${c.rWon}.
-    With the national vote shifted to a tie, Republicans would carry <b>${a.tieR}</b> proposed districts against ${b.tieR} and ${c.tieR} on the real lines.
-    ${a.tieR < 217.5 ? "Part of the proposed maps’ Democratic edge there is turnout rather than lines: Democratic-leaning districts cast fewer votes, so a tied national vote leaves the middle seat slightly blue on any map." : "Turnout pulls that number toward Democrats on any map, so the proposed maps’ Republican edge on this vote is, if anything, understated."}
-    The measures turnout doesn’t affect tell the story: the mean–median gap is <b>${lean(a.meanMed)}</b> on the proposed maps against ${lean(b.meanMed)} and ${lean(c.meanMed)} on the real lines, and the efficiency gap is <b>${lean(a.eg)}</b> against ${lean(b.eg)} and ${lean(c.eg)}.
-    The proposed maps are also more competitive: <b>${a.c5}</b> districts within 5 points against ${b.c5} and ${c.c5}.`;
   const rows = [
     ["Districts Trump carried", m => `${m.rWon} of ${m.n}`, `${winner} won the two-party vote by ${Math.abs(natM).toFixed(1)} points.`],
     ["Republican seats with a tied national vote", m => `${m.tieR} <span class="${m.tieR > 217.5 ? "R" : "D"}">(${m.tieR > 217.5 ? "R" : "D"} +${Math.abs(m.tieR - 217.5).toFixed(1)})</span>`, "Every district moved by the same amount until the country splits 50–50. Turnout pulls this a few seats toward D on any map, because Democratic-leaning districts cast fewer votes."],
@@ -1549,7 +1507,6 @@ function renderFairness() {
   // House years
   const yrs = [2016, 2018, 2020, 2022, 2024, 2026], hs = yrs.map(Y => ({ Y, ...houseSeats(Y) }));
   const h26 = hs[5];
-  $("fair-house-dek").innerHTML = `The maps set the baseline; each year’s environment then moves every seat at once. “House vs. president” is how far House candidates ran ahead (D) or behind (R) the presidential margin in the average contested district on the lines actually used. In 2026 that was <b>${lean(h26.sw)}</b>, which is why both the real lines and these maps come out so blue: the proposed maps add ${h26.pD - h26.aD >= 0 ? h26.pD - h26.aD : 0} Democratic seats on top of what the real lines produced.`;
   $("fair-house").innerHTML = `<thead><tr><th>House year</th><th>Measured against</th><th class="n">House vs. president</th><th class="n">Proposed maps (D–R)</th><th class="n">Lines used (D–R)</th><th class="n">Difference</th></tr></thead><tbody>` +
     hs.map(h => `<tr><td>${h.Y}${h.Y === 2026 ? " (unofficial)" : ""}</td><td>${REF_P[h.Y]} president</td><td class="n ${h.sw == null ? "" : leanCls(h.sw)}">${h.sw == null ? "—" : lean(h.sw)}</td>
       <td class="n p">${h.pD}–${h.pR}</td><td class="n">${h.aD}–${h.aR}</td><td class="n ${h.pD - h.aD > 0 ? "D" : h.pD - h.aD < 0 ? "R" : ""}">${h.pD - h.aD > 0 ? "D +" + (h.pD - h.aD) : h.pD - h.aD < 0 ? "R +" + (h.aD - h.pD) : "—"}</td></tr>`).join("") + "</tbody>";
@@ -1611,9 +1568,8 @@ async function boot() {
   buildDemo();
   FAIR.list = ORDER.map(id => DIST[id]);
   buildPick();
-  $("as-of").innerHTML = `<b>Data as of</b> November 19, 2026. 2026 House returns are unofficial and a few states are still counting. Louisiana uses party totals from its November 3 jungle primary until the December 12 runoffs, and Alaska uses its final ranked-choice round (Begich 51.35%, Hill 48.65%).`;
   wire();
-  setupHypo(); renderHeader(); renderLegend(); renderProgress();
+  setupHypo(); renderHeader(); renderLegend();
   wireFairness(); renderFairness(); renderTopSummary();
   drawGeo(); setDots(ui.dots);
   const h = decodeURIComponent(location.hash.slice(1));
