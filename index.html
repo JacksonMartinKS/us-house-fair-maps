@@ -344,6 +344,10 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
       <div class="seg" role="group" aria-label="How districts are colored">
         <button type="button" id="c-margin" aria-pressed="true">Margin</button>
         <button type="button" id="c-flip" aria-pressed="false" title="Solid: same party won it last time. Striped: it flipped.">Win / flip</button>
+        <button type="button" id="c-race" aria-pressed="false" title="Largest group of eligible voters; darker means a bigger share">Race</button>
+        <button type="button" id="c-edu" aria-pressed="false" title="Adults 25+ with a bachelor’s degree or more">Education</button>
+        <button type="button" id="c-age" aria-pressed="false" title="Median age">Age</button>
+        <button type="button" id="c-inc" aria-pressed="false" title="Median household income">Income</button>
       </div></div>
     <div class="grp" id="g-dots"><span class="k">Dot map</span>
       <div class="seg" role="group" aria-label="Racial dot map">
@@ -427,6 +431,15 @@ footer { font-size: 13.5px; color: var(--muted); border-top: 1px solid var(--lin
     <details class="fair-st"><summary>State by state</summary>
       <div class="tblwrap"><table class="ftab" id="fair-states"></table></div>
     </details>
+  </section>
+
+  <section>
+    <div class="sec-head"><h2>Redistricting Philosophy</h2></div>
+    <div class="method">
+      <p>The term “Fair Maps” can mean different things to different people. For some, that’s how close a state represents the proportional vote share for a state. For others, that might be how closely districts represent different communities in a state. Generally, I try to accomplish some balance between these goals, but I primarily try to make community-representative maps, with a secondary goal of optimizing the proportionality of a map, where it doesn’t significantly interfere with communities of interest.</p>
+      <p>I don’t care much for county borders or incumbent residence, and usually look at population density/dot maps to group population centers together (I tend towards preferring compact districts). In terms of defining communities of interest; I typically rely on map-modes for population density, educational attainment, race, geography, and any other relevant knowledge I have of that specific area. Where data is available, I look at how different areas of a state vote on ballot issues and/or primary election results to keep ideologically similar communities together (not to be confused with areas with similar partisanship). I also have a tendency towards drawing more competitive districts.</p>
+      <p>Where local redistricting laws apply (such as Iowa and Ohio) I follow those laws to the best of my knowledge.</p>
+    </div>
   </section>
 
   <section>
@@ -537,7 +550,7 @@ let ORDER = [];                 // district ids in display order
 const HEXD = {};                // hex cell index -> district
 let ui = { view: "map", ds: "p2024", sel: null, selState: null, tab: "results", shade: "margin", plan: "fair", dots: "off" };
 try { const v = localStorage.getItem("hfm-dots"); if (v === "dots" || v === "lean") ui.dots = v; } catch (e) {}
-try { if (localStorage.getItem("hfm-shade") === "flip") ui.shade = "flip"; } catch (e) {}
+try { const v = localStorage.getItem("hfm-shade"); if (["flip", "race", "edu", "age", "inc"].includes(v)) ui.shade = v; } catch (e) {}
 // win/flip coloring: each result is compared with the election before it on the same proposed lines
 // (on the real maps, with the seat that had the same number, even where the state redrew)
 const PREV = { p2020: "p2016", p2024: "p2020", h2018: "h2016", h2020: "h2018", h2022: "h2020", h2024: "h2022", h2026: "h2024", env: "h2024" };
@@ -616,7 +629,9 @@ async function setPlan(p) {
   b16.disabled = p === "real";
   b16.title = p === "real" ? "Not available on the real maps: no state kept the same lines from 2016 to 2024" : "How each district moved from 2016 to 2024";
   if (p === "real" && ui.ds === "s1624") { setDS("s2024"); return; }
+  if (p === "real" && isDemoShade()) { ui.shade = "margin"; try { localStorage.setItem("hfm-shade", "margin"); } catch (e) {} }
   const redrawn = applyPlan();
+  syncShadeButtons();
   renderHeader(); renderLegend(); if (!redrawn) paint(); renderCard();
 }
 function buildPick() {
@@ -663,7 +678,30 @@ function valueOf(d, ds) {
   // an independent or third-party candidate running in place of a Democrat counts on the D side
   return { m: h.m, winner: h.m < 0 ? "D" : "R", opp: h.dp && h.dp !== "D" ? h.dp : null, oppName: h.dc };
 }
+// ---------- demographic color modes (proposed districts only: the real maps carry no demographics) ----------
+const RACE_GROUPS = ["White", "Hispanic", "Black", "Asian", "Other"];
+const RACE_RAMP = [["#e6e9ef", "#4f5b70"], ["#fbe6bd", "#a86400"], ["#c6eadc", "#006b4e"], ["#f3d6e6", "#9c3f78"], ["#eeebe4", "#7d776b"]];   // same hues as the card
+const DEMO_MODE = {
+  race: { title: "Race", what: "Largest group among eligible voters (2024 CVAP); darker means that group is a bigger share" },
+  edu: { title: "Education", what: "Adults 25+ with a bachelor’s degree or more (2022 ACS)", key: "bachPlus", ramp: ["#eef5f7", "#16455a"], fmt: x => Math.round(x * 100) + "%" },
+  age: { title: "Age", what: "Median age (2022 ACS)", key: "medAge", ramp: ["#f8eedb", "#5a3710"], fmt: x => x.toFixed(0) },
+  inc: { title: "Income", what: "Median household income (2022 ACS)", key: "medInc", ramp: ["#eef0f4", "#34425c"], fmt: x => (x >= 200 ? "$200k+" : "$" + Math.round(x) + "k") },
+};
+let DEMO_DOM = {};   // per measure: the 5th and 95th percentile across all proposed districts
+const isDemoShade = () => !!DEMO_MODE[ui.shade];
+function demoValue(d, mode = ui.shade) {
+  const D = d.demoD; if (!D) return null;
+  if (mode === "race") { const r = D.race, g = r.indexOf(Math.max(...r)); return { g, share: r[g], txt: `${RACE_GROUPS[g]} ${Math.round(r[g] * 100)}%` }; }
+  const M = DEMO_MODE[mode], x = D[M.key]; return isFinite(x) ? { x, txt: M.fmt(x) } : null;
+}
+function demoFill(d) {
+  const v = demoValue(d); if (!v) return "url(#pend)";
+  if (ui.shade === "race") { const t = Math.max(0, Math.min(1, (v.share - 0.35) / 0.55)); return d3.interpolateLab(...RACE_RAMP[v.g])(0.12 + 0.88 * t); }
+  const [lo, hi] = DEMO_DOM[ui.shade] || [0, 1], t = Math.max(0, Math.min(1, (v.x - lo) / (hi - lo)));
+  return d3.interpolateLab(...DEMO_MODE[ui.shade].ramp)(t);
+}
 function fillFor(d) {
+  if (isDemoShade()) return demoFill(d);
   const v = valueOf(d, ui.ds);
   if (v.pending) return "url(#pend)";
   if (v.swing) return marginColor(v.m * SWING_K);
@@ -733,6 +771,11 @@ function buildDemo() {
   }
   const all = Object.values(DIST).filter(d => d.demoD);
   RANK_N = all.length;
+  for (const [mode, M] of Object.entries(DEMO_MODE)) {
+    if (!M.key || !all.length || isReal()) continue;
+    const xs = all.map(d => d.demoD[M.key]).filter(isFinite).sort((a, b) => a - b);
+    DEMO_DOM[mode] = [d3.quantileSorted(xs, 0.05), d3.quantileSorted(xs, 0.95)];
+  }
   for (const m of ["bachPlus", "medInc", "medAge", "density"]) {
     RANKS[m] = {};
     all.filter(d => isFinite(d.demoD[m])).sort((a, b) => b.demoD[m] - a.demoD[m]).forEach((d, i) => { RANKS[m][d.id] = i + 1; });
@@ -1071,6 +1114,11 @@ function placeTip(ev) {
 }
 function distTip(ev, d) {
   if (ev.pointerType && ev.pointerType !== "mouse") return;
+  if (isDemoShade()) {
+    const v = demoValue(d), S = ST[d.st].demoState, sv = S ? demoValue({ demoD: S }) : null;
+    tip.innerHTML = `<div class="h">${esc(d.id)}<span>${v ? v.txt : "—"}</span></div><div class="m">${esc(ST[d.st].name)} · ${DEMO_MODE[ui.shade].title}${v ? (sv ? ` · state ${sv.txt}` : "") : " · no demographic data for this district"}</div>`;
+    tip.hidden = false; placeTip(ev); return;
+  }
   const v = valueOf(d, ui.ds), D = DATASETS[ui.ds];
   let sub = "";
   if (v.pending) sub = D.kind === "house" ? "No result yet" : "No data";
@@ -1117,8 +1165,18 @@ function renderLegend() {
   if (ui.dots !== "off" && ui.view === "map") $("legend").insertAdjacentHTML("beforeend", `<p class="note dotkey" style="margin:6px 0 0"><b>Dot map</b> · one per person, Census 2020:${DOT_KEY.map(([g, c]) => `<i style="background:${c}"></i>${g}`).join("")}</p>`);
   if (isReal()) $("legend").insertAdjacentHTML("beforeend", `<p class="note" style="margin:6px 0 0">Real maps: each election is shown on the district lines it was actually held under, with its actual result. The lines change where states redrew: after the 2020 census, in court-ordered redraws, and in the 2025–26 mid-decade redraws.</p>`);
 }
+function demoLegend() {
+  const M = DEMO_MODE[ui.shade];
+  if (ui.shade === "race") {
+    const sw = i => `<span class="gbar" style="width:70px;background:linear-gradient(90deg,${RACE_RAMP[i][0]},${RACE_RAMP[i][1]})"></span>`;
+    return `<div class="legend-row">${RACE_GROUPS.map((g, i) => `<span class="it"><b>${g}</b>${sw(i)}</span>`).join("")}</div><p class="note" style="margin:6px 0 0">${M.what}. Lightest is a plurality under 40%; darkest is 90% or more.</p>`;
+  }
+  const [lo, hi] = DEMO_DOM[ui.shade] || [0, 1];
+  return `<div class="legend-row"><span class="it"><b>${M.fmt(lo)}</b><span class="gbar" style="background:linear-gradient(90deg,${d3.range(0, 1.0001, 0.1).map(t => d3.interpolateLab(...M.ramp)(t)).join(",")})"></span><b>${M.fmt(hi)}+</b></span></div><p class="note" style="margin:6px 0 0">${M.what}, by proposed district. The scale runs from the 5th to the 95th percentile of all districts.</p>`;
+}
 function renderLegendMain() {
   renderTopLegend();
+  if (isDemoShade()) { $("legend").innerHTML = demoLegend(); return; }
   const stops = [];
   for (let i = 0; i <= 20; i++) { const m = -0.3 + i * 0.03; stops.push(`${marginColor(m)} ${i * 5}%`); }
   const D = DATASETS[ui.ds];
@@ -1324,9 +1382,14 @@ function setView(v) {
   v === "map" ? drawGeo() : drawHex();
   applyDots(); renderLegend();
 }
+const SHADES = ["margin", "flip", "race", "edu", "age", "inc"];
+function syncShadeButtons() {
+  for (const k of SHADES) $("c-" + k).setAttribute("aria-pressed", ui.shade === k);
+  for (const k of ["race", "edu", "age", "inc"]) { const b = $("c-" + k); b.disabled = isReal(); b.title = isReal() ? "Demographics are only available for the proposed districts" : b.dataset.t || b.title; }
+}
 function setShade(s) {
   ui.shade = s;
-  $("c-margin").setAttribute("aria-pressed", s === "margin"); $("c-flip").setAttribute("aria-pressed", s === "flip");
+  syncShadeButtons();
   try { localStorage.setItem("hfm-shade", s); } catch (e) {}
   renderHeader(); renderLegend(); paint(); renderCard();
 }
@@ -1359,8 +1422,9 @@ function wire() {
   $("v-hex").onclick = () => setView("hex");
   $("c-margin").onclick = () => setShade("margin");
   $("c-flip").onclick = () => setShade("flip");
+  for (const k of ["race", "edu", "age", "inc"]) { $("c-" + k).dataset.t = $("c-" + k).title; $("c-" + k).onclick = () => setShade(k); }
   $("r-off").onclick = () => setDots("off"); $("r-dots").onclick = () => setDots("dots"); $("r-lean").onclick = () => setDots("lean");
-  $("c-margin").setAttribute("aria-pressed", ui.shade === "margin"); $("c-flip").setAttribute("aria-pressed", ui.shade === "flip");
+  syncShadeButtons();
   document.querySelectorAll("[data-ds]").forEach(b => b.onclick = () => setDS(b.dataset.ds));
   $("z-in").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1.8);
   $("z-out").onclick = () => svg.transition().duration(300).call(zoom.scaleBy, 1 / 1.8);
@@ -1441,7 +1505,11 @@ function renderTopLegend() {
   const D = DATASETS[ui.ds];
   const it = (bg, t) => `<span class="legend-item"><span class="legend-box" style="background:${bg}"></span>${t}</span>`;
   let title, items;
-  if (D.kind === "swing") {
+  if (isDemoShade()) {
+    const M = DEMO_MODE[ui.shade];
+    if (ui.shade === "race") { title = "Largest group"; items = RACE_GROUPS.map((g, i) => it(RACE_RAMP[i][1], g)); }
+    else { const [lo, hi] = DEMO_DOM[ui.shade] || [0, 1]; title = M.title; items = [0, 0.25, 0.5, 0.75, 1].map(t => it(d3.interpolateLab(...M.ramp)(t), M.fmt(lo + t * (hi - lo)) + (t === 1 ? "+" : ""))); }
+  } else if (D.kind === "swing") {
     title = "Swing";
     items = [[-0.1, "D 10+"], [-0.065, "D 3–10"], [-0.015, "D <3"], [0.015, "R <3"], [0.065, "R 3–10"], [0.1, "R 10+"]].map(([m, t]) => it(marginColor(m * SWING_K), t));
   } else if (ui.shade === "flip") {
