@@ -9,7 +9,9 @@ each real district.
 House model, as before: m = base + (reg + cand)/2, where base = the new district's presidential margin in the
 reference year, reg = the voter-weighted House-minus-president gap of the real districts it overlaps
 (uncontested ones use the state's average gap, `imp`), cand = the gap of its largest source district.
-Usage: python3 tools/rebuild_state.py ST <shapes.geojson> <data.csv> <blocks dir> [--keep-numbers]   (writes data/states/ST.json; needs `npm i d3`)
+Usage: python3 tools/rebuild_state.py ST <shapes.geojson> <data.csv> <blocks dir> [--keep-numbers] [--fix=DRA:LABEL ...] [--renumber='{"10":11}']
+  --fix pins a DRA district to a label (e.g. NC's eastern Democratic seat is NC-1, Memphis is TN-9) and matches the rest;
+  --renumber keeps DRA's own labels except the ones listed (Virginia: {"10":11,"11":10}).   (writes data/states/ST.json; needs `npm i d3`)
 """
 import sys, json, csv, re, subprocess, math
 import numpy as np
@@ -25,6 +27,8 @@ ST, shapes_p, csv_p, BLOCKS = sys.argv[1:5]
 out_p = f"{SITE}/data/states/{ST}.json"
 TMP = os.environ.get("TMPDIR", "/tmp")
 KEEP = "--keep-numbers" in sys.argv
+FIX = [tuple(map(int, a[6:].split(":"))) for a in sys.argv if a.startswith("--fix=")]
+RENUM = next(({int(k): v for k, v in json.loads(a[11:]).items()} for a in sys.argv if a.startswith("--renumber=")), None)
 old = json.load(open(f"{SITE}/data/states/{ST}.json"))
 act = json.load(open(f"{SITE}/data/actual/{ST}.json"))
 nat = json.load(open(f"{SITE}/data/national.json"))
@@ -98,11 +102,17 @@ for s in act["sets"]:
     sets.append({"ids": [d["id"] for d in ds], "ns": [d["n"] for d in ds], "P": P})
 
 # ---- numbering: match the 2026 lines (log-Jaccard, Hungarian)
-P26 = sets[2]["P"]; a = P26.sum(1, keepdims=True); b = P26.sum(0, keepdims=True)
+SI = {y: next(i for i, st_ in enumerate(act["sets"]) if int(y) in st_["years"]) for y in YEARS}   # which real lines each year used
+S26 = sets[SI["2026"]]
+P26 = S26["P"]; a = P26.sum(1, keepdims=True); b = P26.sum(0, keepdims=True)
 J = P26 / (a + b - P26)
-r_, c_ = linear_sum_assignment(-np.log(np.maximum(J, 1e-9)))
-num = {K[i]: (K[i] if KEEP else sets[2]["ns"][j]) for i, j in zip(r_, c_)}
-kept = sum(P26[i, j] for i, j in zip(r_, c_) if num[K[i]] == sets[2]["ns"][j]) / P26.sum()
+cost = -np.log(np.maximum(J, 1e-9))
+for a, lab in FIX:
+    i, j = K.index(a), S26["ns"].index(lab); cost[i, :] = 1e6; cost[:, j] = 1e6; cost[i, j] = -1e6
+r_, c_ = linear_sum_assignment(cost)
+num = {K[i]: (K[i] if KEEP else S26["ns"][j]) for i, j in zip(r_, c_)}
+if RENUM is not None: num = {k: RENUM.get(k, k) for k in K}
+kept = sum(P26[i, j] for i, j in zip(r_, c_) if num[K[i]] == S26["ns"][j]) / P26.sum()
 print(f"numbering: {sum(1 for k in K if num[k] != k)} labels changed; {kept:.0%} of people stay in a same-numbered district")
 
 # ---- outline, paths, label points
@@ -205,7 +215,7 @@ for i, k in enumerate(K):
     cv = [I(f"V_24_CVAP_{g}") for g in ("White", "Hispanic", "Black", "Asian")]
     house = {}
     for y, (ref, si) in YEARS.items():
-        S = sets[si]; w = S["P"][i] / S["P"][i].sum()
+        S = sets[SI[y]]; w = S["P"][i] / S["P"][i].sum()
         order = np.argsort(-w); parts = [(S["ids"][j], float(w[j])) for j in order if w[j] >= 0.0005]
         tot = sum(x for _, x in parts); parts = [(o, x / tot) for o, x in parts]
         gaps = {o: gap_of(o, y) for o, _ in parts}
